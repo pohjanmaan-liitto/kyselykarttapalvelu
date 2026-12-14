@@ -5,6 +5,21 @@ paikkatietokohteita, liittää niihin ominaisuustietoja ja säilyttää kohteita
 paikallisesti sovelluksen muistissa. Lopuksi luodut paikkatietokohteet voi lähettää
 ArcGIS Onlineen. Paikallinen keskeneräinen vastaus ei säily sivun päivityksen yli.
 
+## Julkinen demokysely
+
+Demokyselyn julkinen vastausosoite on:
+
+- https://pohjanmaan-liitto.github.io/kyselykarttapalvelu/?id=demo
+
+Kysely avataan URL-parametrilla `?id=demo`. Avaa osoite tavallisessa selaimessa tai
+vastaanottajan selaimessa, täytä vastaajan tiedot, piirrä alue ja lähetä vastaus
+**Lähetä vastaus ArcGIS Onlineen**-painikkeella. Testivastausten tiedot tallentuvat
+linkitettyyn ArcGIS hosted feature layeriin.
+
+Julkinen palveluosoite ei ole salaisuus. Testikyselyn Hosted Feature Layerin
+muokkausoikeudet ja kyselyn `active`-taso on pidettävä erillään, jotta demoa
+voidaan sulkea tarvittaessa kahdessa vaiheessa.
+
 ## Tiedostorakenne
 
 ```text
@@ -64,14 +79,14 @@ olemassa. Luo esimerkiksi `questionnaires/demo.local.json` kopioimalla
 `.local.json`-tiedostot ovat gitignoressa, eikä niitä tule lisätä
 versionhallintaan. Muilla osoitteilla paikallista asetusta ei haeta.
 
-Versionhallittu kysely-JSON sisältää ArcGIS-osoitteiden sijaan paikkamerkit.
-Myöhempi GitHub Actions -työnkulku voi korvata ne samannimisistä GitHub
-Variables -arvoista: `__DEMO_FEATURE_LAYER_URL__`,
-`__DEMO_BACKGROUND_PROPERTY_BOUNDARIES_URL__` ja
-`__DEMO_BACKGROUND_SHOOTING_RANGES_URL__`. Selain ei voi lukea GitHub Variables
--arvoja suoraan, eikä paikkamerkkien korvausta tai Pages-julkaisua ole vielä
-toteutettu. Siksi paikallista kehitystä varten tarvitaan `demo.local.json`;
-versionhallittu `demo.json` ei yksinään sisällä toimivia palveluosoitteita.
+Versionhallittu demo.json sisältää julkisesti käytettävät ArcGIS Online
+-palveluosoitteet. Lisäksi voidaan käyttää demo.local.json-tiedostoa
+paikallisessa kehityksessä. local-tiedosto on gitignoressa.
+
+Palveluosoitteita ei pitäisi korvata salaisuuksilla: selain tarvitsee osoitteet
+ladataakseen kartan tausta-aineiston ja lähettääkseen vastauksen. Salaisuuksia,
+yksityisten järjestelmien tunnuksia tai henkilökohtaisia pääsyoikeuksia ei pidä
+lisätä kyselyn asetustiedostoon.
 
 Lomakkeet, pakollisten
 kenttien tarkistus, kohteiden taulukko, muokkausnäkymä ja ArcGIS-lähetyksen
@@ -129,6 +144,26 @@ tilavalikon vaihtoehdot sekä polygonin pinta-alan asetukset. Uuden kyselyn
 asetukset voi luoda kopioimalla tämän JSON-tiedoston ja muokkaamalla sisältöä.
 Kyselyn `active`-arvolla `false` kysely suljetaan; sovellus ei tällöin tarjoa
 vastaustoimintoja eikä lähetä vastauksia.
+
+## Demokyselyn sulkeminen
+
+Demokysely suljetaan kahdessa vaiheessa, jotta käyttöliittymä ei enää esitä
+lähetyspainiketta ja suora ArcGIS-pyyntö myöskään voi lisätä aineistoa.
+
+1. Vaihda julkaisussa käytettävän `questionnaires/demo.json`-tiedoston
+   `"active": true` arvoksi `"active": false`. Tee muutos uuteen git-kommittiin
+   ja julkaise se GitHub Pagesiin. Tämä estää vastaustoiminnot kyselyn
+   selainkäyttöliittymässä.
+2. Avaa kyselyyn linkitetyn hosted feature layerin asetukset ArcGIS
+   Onlineissa. Sulje tason julkinen muokkausoikeus poistamalla lisäys-,
+   päivitys- ja poistotoiminnot tai tekemällä taso vain lukutilaan. Tämä estää
+   aineiston muokkauksen myös suoraan ArcGIS-palveluun tehdyiltä pyynnöiltä.
+
+Sovelluksen `active: false` asetus ei yksinään estä ArcGIS REST -rajapinnan
+suoraa käyttöä. Vastaavasti palvelutason muokkausoikeuksien sulkeminen ei
+poista kyselyä julkaistulta sivulta. Sulje siis aina
+molemmat tasot. Älä poista hosted feature layeria heti testauksen jälkeen,
+jos testivastaukset ja niihin liittyvä ongelmatarkastus on tarpeen säilyttää.
 
 Kenttien nimien pitää olla yksilöllisiä, ja tallennettavien kenttien pitää
 löytyä Feature Layerin skeemasta. Muuta määritykseen sopivaksi myös

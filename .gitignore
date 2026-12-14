@@ -1,2 +1,2 @@
-# Local per-questionnaire settings; keep service URLs out of version control.
+# Local per-questionnaire settings.
 /questionnaires/*.local.json

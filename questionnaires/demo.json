@@ -1,7 +1,7 @@
 {
   "appTitle": "Paikkatietokysely",
   "active": true,
-  "featureLayerUrl": "__DEMO_FEATURE_LAYER_URL__",
+  "featureLayerUrl": "https://services-eu1.arcgis.com/z24C2b6GIPePq4fS/arcgis/rest/services/POC_datakeskushankkeet_julkinen_syotto/FeatureServer/0",
   "map": {
     "basemap": "topo-vector",
     "initialView": {
@@ -15,7 +15,7 @@
         "enabled": true,
         "type": "feature",
         "popupEnabled": false,
-        "url": "__DEMO_BACKGROUND_PROPERTY_BOUNDARIES_URL__",
+        "url": "https://services-eu1.arcgis.com/z24C2b6GIPePq4fS/arcgis/rest/services/MML_Vaasa_kiinteistorajat_PUBLIC/FeatureServer/0",
         "title": "Kiinteistörajat – Vaasa",
         "geometryType": "polyline",
         "visibleByDefault": false,
@@ -27,7 +27,7 @@
       },
       {
         "id": "shooting-ranges",
-        "enabled": true,
+        "enabled": false,
         "type": "feature",
         "useServiceRenderer": true,
         "popupEnabled": true,
@@ -41,7 +41,7 @@
     ]
   },
   "questionnaire": {
-    "introduction": "Paikkatietokyselyssä kerätään tietoa datakeskushankkeista.",
+    "introduction": "Paikkatietokyselyn avulla voidaan kerätä tietoa esimerkiksi datakeskushankkeiden sijainnista.",
     "steps": {
       "respondent": "Vastaajan tiedot",
       "features": "Aluekohteiden tiedot",
