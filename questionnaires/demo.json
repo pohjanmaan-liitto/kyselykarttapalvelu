@@ -24,19 +24,6 @@
         "source": "Maanmittauslaitos, Kiinteistörekisterikartta (vektori)",
         "license": "CC BY 4.0",
         "licenseUrl": "https://creativecommons.org/licenses/by/4.0/"
-      },
-      {
-        "id": "shooting-ranges",
-        "enabled": false,
-        "type": "feature",
-        "useServiceRenderer": true,
-        "popupEnabled": true,
-        "url": "__DEMO_BACKGROUND_SHOOTING_RANGES_URL__",
-        "title": "Ampumaradat Pohjanmaa ja Etelä-Pohjanmaa",
-        "geometryType": "point",
-        "visibleByDefault": false,
-        "source": "2015 tehty yhteistyöselvitys",
-        "license": "Lisenssitiedot tarkistettava aineiston ylläpitäjältä."
       }
     ]
   },

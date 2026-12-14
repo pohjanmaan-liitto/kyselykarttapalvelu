@@ -20,6 +20,17 @@ Julkinen palveluosoite ei ole salaisuus. Testikyselyn Hosted Feature Layerin
 muokkausoikeudet ja kyselyn `active`-taso on pidettävä erillään, jotta demoa
 voidaan sulkea tarvittaessa kahdessa vaiheessa.
 
+GitHub Pages otetaan käyttöön repositoryn asetuksista:
+
+1. Avaa repositoryn **Settings > Pages**.
+2. Valitse **Build and deployment > Source** kohdan alta **GitHub Actions**.
+3. Säilytä main-haara lähteenä.
+4. Avaa **Actions** ja käynnistä tarvittaessa **Publish questionnaire demo**
+   -työnkulku uudelleen workflow dispatch -painikkeesta.
+
+Kun Pages on otettu käyttöön, julkaisutyönkulku päivittää osoitteen
+GitHub Actionsin ja GitHub Pagesin yhdistetyllä julkaisulla.
+
 ## Tiedostorakenne
 
 ```text
