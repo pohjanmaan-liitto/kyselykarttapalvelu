@@ -4,7 +4,6 @@ on:
   workflow_dispatch:
 
 permissions:
-  actions: read
   contents: read
   pages: write
   id-token: write
@@ -29,9 +28,7 @@ jobs:
 
       - name: Build site from questionnaire registry
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GITHUB_REPOSITORY: ${{ github.repository }}
-          GITHUB_API_URL: ${{ github.api_url }}
+          QUESTIONNAIRE_REGISTRY_JSON: ${{ vars.QUESTIONNAIRE_REGISTRY_JSON }}
         run: python3 scripts/questionnaire_registry.py build --output _site
 
       - name: Upload site
@@ -45,9 +42,7 @@ jobs:
 
       - name: List active questionnaire links
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GITHUB_REPOSITORY: ${{ github.repository }}
-          GITHUB_API_URL: ${{ github.api_url }}
+          QUESTIONNAIRE_REGISTRY_JSON: ${{ vars.QUESTIONNAIRE_REGISTRY_JSON }}
           PAGES_URL: ${{ steps.deployment.outputs.page_url }}
         run: python3 scripts/questionnaire_registry.py summary
 

@@ -61,10 +61,15 @@ def variable_path():
 
 
 def read_registry():
-    response = api_request("GET", variable_path())
+    registry_value = os.environ.get(REGISTRY_VARIABLE)
+    if not registry_value:
+        fail(
+            f"{REGISTRY_VARIABLE} is empty or unavailable in the workflow environment. "
+            "Check the repository variable name and scope."
+        )
     try:
-        registry = json.loads(response["value"])
-    except (KeyError, TypeError, json.JSONDecodeError) as error:
+        registry = json.loads(registry_value)
+    except (TypeError, json.JSONDecodeError) as error:
         fail(f"{REGISTRY_VARIABLE} must contain a valid JSON object: {error}")
     return validate_registry(registry)
 
@@ -186,6 +191,14 @@ def deactivate_questionnaire():
         print(f"Deactivated questionnaire {questionnaire_id} in {REGISTRY_VARIABLE}.")
     else:
         print(f"Questionnaire {questionnaire_id} is already inactive.")
+    env_file = os.environ.get("GITHUB_ENV")
+    if not env_file:
+        fail("GITHUB_ENV must be set so following workflow steps use the updated registry.")
+    with open(env_file, "a", encoding="utf-8") as environment:
+        environment.write(
+            f"{REGISTRY_VARIABLE}="
+            f"{json.dumps(registry, ensure_ascii=False, separators=(',', ':'))}\n"
+        )
     summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
     if summary_path:
         title = templates[questionnaire_id]["appTitle"]
