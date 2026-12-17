@@ -79,6 +79,20 @@ def validate_id(questionnaire_id):
         fail("Questionnaire IDs must use lowercase letters, numbers, and single hyphens.")
 
 
+def parse_questionnaire_ids():
+    raw_ids = os.environ.get("QUESTIONNAIRE_IDS", "")
+    if not raw_ids.strip():
+        fail("Enter at least one questionnaire ID, separated by semicolons.")
+    questionnaire_ids = [value.strip() for value in raw_ids.split(";")]
+    if any(not value for value in questionnaire_ids):
+        fail("Questionnaire ID lists must not contain empty entries.")
+    for questionnaire_id in questionnaire_ids:
+        validate_id(questionnaire_id)
+    if len(set(questionnaire_ids)) != len(questionnaire_ids):
+        fail("Questionnaire ID lists must not contain duplicates.")
+    return questionnaire_ids
+
+
 def validate_layer_url(value, questionnaire_id):
     parsed = urlparse(value) if isinstance(value, str) else None
     if (parsed is None or parsed.scheme != "https" or not parsed.hostname or
@@ -169,44 +183,109 @@ def build_site(output_dir):
     print(f"Built {len(templates)} questionnaire(s) into {output_dir}.")
 
 
-def deactivate_questionnaire():
-    questionnaire_id = os.environ.get("QUESTIONNAIRE_ID", "")
-    validate_id(questionnaire_id)
-    registry = read_registry()
-    if questionnaire_id not in registry:
-        fail(f"Questionnaire {questionnaire_id} is not present in the registry.")
-
-    templates = load_templates()
-    validate_registry_matches_templates(registry, templates)
-    if registry[questionnaire_id]["active"]:
-        registry[questionnaire_id]["active"] = False
-        api_request(
-            "PATCH",
-            variable_path(),
-            {
-                "name": REGISTRY_VARIABLE,
-                "value": json.dumps(registry, ensure_ascii=False, separators=(",", ":")),
-            },
-        )
-        print(f"Deactivated questionnaire {questionnaire_id} in {REGISTRY_VARIABLE}.")
-    else:
-        print(f"Questionnaire {questionnaire_id} is already inactive.")
+def persist_registry(registry, previous_active_states):
     env_file = os.environ.get("GITHUB_ENV")
     if not env_file:
         fail("GITHUB_ENV must be set so following workflow steps use the updated registry.")
-    with open(env_file, "a", encoding="utf-8") as environment:
-        environment.write(
-            f"{REGISTRY_VARIABLE}="
-            f"{json.dumps(registry, ensure_ascii=False, separators=(',', ':'))}\n"
+
+    updated_value = json.dumps(registry, ensure_ascii=False, separators=(",", ":"))
+    changed = any(
+        entry["active"] != previous_active_states[questionnaire_id]
+        for questionnaire_id, entry in registry.items()
+    )
+    if changed:
+        api_request(
+            "PATCH",
+            variable_path(),
+            {"name": REGISTRY_VARIABLE, "value": updated_value},
         )
+        print(f"Updated {REGISTRY_VARIABLE}.")
+    else:
+        print(f"No active states changed in {REGISTRY_VARIABLE}.")
+
+    with open(env_file, "a", encoding="utf-8") as environment:
+        environment.write(f"{REGISTRY_VARIABLE}={updated_value}\n")
+
+
+def write_status_summary(heading, questionnaire_ids, templates):
     summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
-    if summary_path:
-        title = templates[questionnaire_id]["appTitle"]
-        with open(summary_path, "a", encoding="utf-8") as summary:
+    if not summary_path:
+        return
+    with open(summary_path, "a", encoding="utf-8") as summary:
+        summary.write(f"## {heading}\n\n")
+        for questionnaire_id in questionnaire_ids:
+            title = templates[questionnaire_id]["appTitle"]
+            summary.write(f"- {title} (`{questionnaire_id}`)\n")
+        summary.write("\n")
+
+
+def write_publish_deactivation_summary(questionnaire_ids, templates):
+    summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
+    if not summary_path:
+        return
+    with open(summary_path, "a", encoding="utf-8") as summary:
+        summary.write("## Julkaisussa passiiviseksi asetetut kyselyt\n\n")
+        if not questionnaire_ids:
             summary.write(
-                f"## Suljettu kysely\n\n"
-                f"- Kysely: {title} (`{questionnaire_id}`)\n\n"
+                "Yhtään aiemmin aktiivista kyselyä ei asetettu passiiviseksi tässä ajossa.\n\n"
             )
+            return
+        for questionnaire_id in questionnaire_ids:
+            title = templates[questionnaire_id]["appTitle"]
+            summary.write(f"- {title} (`{questionnaire_id}`)\n")
+        summary.write(
+            "\nMuista poistaa näihin kyselyihin liitettyjen ArcGIS Online "
+            "-karttatasojen muokkausoikeudet (lisäys, päivitys ja poisto), "
+            "jotta tasot aineistoineen voidaan tarvittaessa arkistoida. "
+            "Työnkulku ei poista oikeuksia automaattisesti.\n\n"
+        )
+
+
+def publish_questionnaires():
+    questionnaire_ids = parse_questionnaire_ids()
+    registry = read_registry()
+    templates = load_templates()
+    validate_registry_matches_templates(registry, templates)
+    unknown_ids = sorted(set(questionnaire_ids) - set(registry))
+    if unknown_ids:
+        fail("Unknown questionnaire ID(s): " + ", ".join(unknown_ids))
+
+    previous_active_states = {
+        questionnaire_id: entry["active"]
+        for questionnaire_id, entry in registry.items()
+    }
+    active_ids = set(questionnaire_ids)
+    for questionnaire_id, entry in registry.items():
+        entry["active"] = questionnaire_id in active_ids
+    deactivated_ids = [
+        questionnaire_id
+        for questionnaire_id, entry in registry.items()
+        if previous_active_states[questionnaire_id] and not entry["active"]
+    ]
+
+    persist_registry(registry, previous_active_states)
+    write_status_summary("Aktiiviseksi asetetut kyselyt", questionnaire_ids, templates)
+    write_publish_deactivation_summary(deactivated_ids, templates)
+
+
+def deactivate_questionnaire():
+    questionnaire_ids = parse_questionnaire_ids()
+    registry = read_registry()
+    templates = load_templates()
+    validate_registry_matches_templates(registry, templates)
+    unknown_ids = sorted(set(questionnaire_ids) - set(registry))
+    if unknown_ids:
+        fail("Unknown questionnaire ID(s): " + ", ".join(unknown_ids))
+
+    previous_active_states = {
+        questionnaire_id: entry["active"]
+        for questionnaire_id, entry in registry.items()
+    }
+    for questionnaire_id in questionnaire_ids:
+        registry[questionnaire_id]["active"] = False
+
+    persist_registry(registry, previous_active_states)
+    write_status_summary("Deaktivoidut kyselyt", questionnaire_ids, templates)
 
 
 def write_summary():
@@ -238,12 +317,15 @@ def main():
     subparsers = parser.add_subparsers(dest="command", required=True)
     build_parser = subparsers.add_parser("build")
     build_parser.add_argument("--output", required=True)
+    subparsers.add_parser("publish")
     subparsers.add_parser("deactivate")
     subparsers.add_parser("summary")
     args = parser.parse_args()
 
     if args.command == "build":
         build_site(args.output)
+    elif args.command == "publish":
+        publish_questionnaires()
     elif args.command == "deactivate":
         deactivate_questionnaire()
     elif args.command == "summary":

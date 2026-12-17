@@ -76,7 +76,71 @@ class QuestionnaireRegistryTests(unittest.TestCase):
                 self.templates,
             )
 
-    def test_deactivation_persists_in_repository_variable(self):
+    def test_publish_activates_selected_ids_and_deactivates_the_rest(self):
+        state = {
+            "demo-kysely": {
+                "featureLayerUrl": "https://example.org/FeatureServer/0",
+                "active": False,
+            },
+            "kysely-2": {
+                "featureLayerUrl": "https://example.org/FeatureServer/1",
+                "active": True,
+            },
+            "kysely-3": {
+                "featureLayerUrl": "https://example.org/FeatureServer/2",
+                "active": True,
+            },
+        }
+        templates = {
+            **self.templates,
+            "kysely-3": {
+                "id": "kysely-3",
+                "appTitle": "Kysely 3",
+                "active": False,
+                "featureLayerUrl": "__FROM_GITHUB_VARIABLE__",
+            },
+        }
+        requests = []
+        environment_path = self.root / "github-env"
+        summary_path = self.root / "summary.md"
+
+        def fake_api_request(method, path, payload=None):
+            requests.append((method, path, payload))
+            state.update(json.loads(payload["value"]))
+            return None
+
+        with mock.patch.dict(
+            os.environ,
+            {
+                "QUESTIONNAIRE_IDS": "demo-kysely;kysely-2",
+                "GITHUB_ENV": str(environment_path),
+                "GITHUB_STEP_SUMMARY": str(summary_path),
+                "QUESTIONNAIRE_REGISTRY_JSON": json.dumps(state),
+            },
+        ), mock.patch.object(
+            registry, "api_request", side_effect=fake_api_request
+        ), mock.patch.object(registry, "load_templates", return_value=templates):
+            registry.publish_questionnaires()
+
+        self.assertTrue(state["demo-kysely"]["active"])
+        self.assertTrue(state["kysely-2"]["active"])
+        self.assertFalse(state["kysely-3"]["active"])
+        self.assertEqual([request[0] for request in requests], ["PATCH"])
+        updated_state = json.loads(
+            environment_path.read_text(encoding="utf-8")
+            .split("=", 1)[1]
+        )
+        self.assertTrue(updated_state["demo-kysely"]["active"])
+        self.assertTrue(updated_state["kysely-2"]["active"])
+        self.assertFalse(updated_state["kysely-3"]["active"])
+        summary = summary_path.read_text(encoding="utf-8")
+        self.assertIn("Julkaisussa passiiviseksi asetetut kyselyt", summary)
+        self.assertIn("Kysely 3 (`kysely-3`)", summary)
+        self.assertIn("ArcGIS Online", summary)
+        self.assertIn("muokkausoikeudet", summary)
+        self.assertNotIn("https://", summary)
+
+    def test_deactivation_updates_multiple_ids_and_preserves_others(self):
         state = {
             "demo-kysely": {
                 "featureLayerUrl": "https://example.org/FeatureServer/0",
@@ -84,7 +148,20 @@ class QuestionnaireRegistryTests(unittest.TestCase):
             },
             "kysely-2": {
                 "featureLayerUrl": "https://example.org/FeatureServer/1",
+                "active": True,
+            },
+            "kysely-3": {
+                "featureLayerUrl": "https://example.org/FeatureServer/2",
+                "active": True,
+            },
+        }
+        templates = {
+            **self.templates,
+            "kysely-3": {
+                "id": "kysely-3",
+                "appTitle": "Kysely 3",
                 "active": False,
+                "featureLayerUrl": "__FROM_GITHUB_VARIABLE__",
             },
         }
         requests = []
@@ -93,31 +170,59 @@ class QuestionnaireRegistryTests(unittest.TestCase):
 
         def fake_api_request(method, path, payload=None):
             requests.append((method, path, payload))
-            if method == "GET":
-                return {"value": json.dumps(state)}
             state.update(json.loads(payload["value"]))
             return None
 
         with mock.patch.dict(
             os.environ,
             {
-                "QUESTIONNAIRE_ID": "demo-kysely",
+                "QUESTIONNAIRE_IDS": "demo-kysely;kysely-2",
                 "GITHUB_STEP_SUMMARY": str(summary_path),
                 "GITHUB_ENV": str(environment_path),
                 "QUESTIONNAIRE_REGISTRY_JSON": json.dumps(state),
             },
         ), mock.patch.object(
             registry, "api_request", side_effect=fake_api_request
-        ), mock.patch.object(registry, "load_templates", return_value=self.templates):
+        ), mock.patch.object(registry, "load_templates", return_value=templates):
             registry.deactivate_questionnaire()
 
         self.assertFalse(state["demo-kysely"]["active"])
+        self.assertFalse(state["kysely-2"]["active"])
+        self.assertTrue(state["kysely-3"]["active"])
         self.assertEqual([request[0] for request in requests], ["PATCH"])
-        self.assertIn('"active":false', environment_path.read_text(encoding="utf-8"))
+        updated_state = json.loads(
+            environment_path.read_text(encoding="utf-8").split("=", 1)[1]
+        )
+        self.assertTrue(updated_state["kysely-3"]["active"])
         summary = summary_path.read_text(encoding="utf-8")
         self.assertIn("Demo (`demo-kysely`)", summary)
+        self.assertIn("Kysely 2 (`kysely-2`)", summary)
         self.assertNotIn("FeatureServer", summary)
         self.assertNotIn("https://", summary)
+
+    def test_questionnaire_ids_are_trimmed_and_duplicates_rejected(self):
+        with mock.patch.dict(
+            os.environ,
+            {"QUESTIONNAIRE_IDS": " demo-kysely ; kysely-2 "},
+        ):
+            self.assertEqual(
+                registry.parse_questionnaire_ids(),
+                ["demo-kysely", "kysely-2"],
+            )
+
+        with mock.patch.dict(
+            os.environ,
+            {"QUESTIONNAIRE_IDS": "demo-kysely;;kysely-2"},
+        ):
+            with self.assertRaisesRegex(RuntimeError, "empty entries"):
+                registry.parse_questionnaire_ids()
+
+        with mock.patch.dict(
+            os.environ,
+            {"QUESTIONNAIRE_IDS": "demo-kysely;demo-kysely"},
+        ):
+            with self.assertRaisesRegex(RuntimeError, "duplicates"):
+                registry.parse_questionnaire_ids()
 
 
 if __name__ == "__main__":

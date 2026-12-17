@@ -2,8 +2,14 @@ name: Publish questionnaires
 
 on:
   workflow_dispatch:
+    inputs:
+      questionnaire_ids:
+        description: IDs to activate, separated by semicolons (example demo-kysely;kysely-2)
+        required: true
+        type: string
 
 permissions:
+  actions: write
   contents: read
   pages: write
   id-token: write
@@ -26,9 +32,16 @@ jobs:
       - name: Configure Pages
         uses: actions/configure-pages@v5
 
-      - name: Build site from questionnaire registry
+      - name: Set active questionnaire IDs
         env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_API_URL: ${{ github.api_url }}
+          QUESTIONNAIRE_IDS: ${{ inputs.questionnaire_ids }}
           QUESTIONNAIRE_REGISTRY_JSON: ${{ vars.QUESTIONNAIRE_REGISTRY_JSON }}
+        run: python3 scripts/questionnaire_registry.py publish
+
+      - name: Build site from questionnaire registry
         run: python3 scripts/questionnaire_registry.py build --output _site
 
       - name: Upload site
@@ -42,7 +55,6 @@ jobs:
 
       - name: List active questionnaire links
         env:
-          QUESTIONNAIRE_REGISTRY_JSON: ${{ vars.QUESTIONNAIRE_REGISTRY_JSON }}
           PAGES_URL: ${{ steps.deployment.outputs.page_url }}
         run: python3 scripts/questionnaire_registry.py summary
 

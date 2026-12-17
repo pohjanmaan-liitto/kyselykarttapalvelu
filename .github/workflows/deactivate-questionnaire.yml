@@ -3,8 +3,8 @@ name: Deactivate questionnaire
 on:
   workflow_dispatch:
     inputs:
-      questionnaire_id:
-        description: Questionnaire identifier, for example demo-kysely
+      questionnaire_ids:
+        description: IDs to deactivate, separated by semicolons (example demo-kysely;kysely-2)
         required: true
         type: string
 
@@ -32,12 +32,12 @@ jobs:
       - name: Configure Pages
         uses: actions/configure-pages@v5
 
-      - name: Deactivate questionnaire in registry
+      - name: Deactivate questionnaires in registry
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_REPOSITORY: ${{ github.repository }}
           GITHUB_API_URL: ${{ github.api_url }}
-          QUESTIONNAIRE_ID: ${{ inputs.questionnaire_id }}
+          QUESTIONNAIRE_IDS: ${{ inputs.questionnaire_ids }}
           QUESTIONNAIRE_REGISTRY_JSON: ${{ vars.QUESTIONNAIRE_REGISTRY_JSON }}
         run: python3 scripts/questionnaire_registry.py deactivate
 
@@ -65,8 +65,8 @@ jobs:
           {
             echo "## Seuraava vaihe: ArcGIS Online"
             echo
-            echo "Kyselyn sulkeminen verkkosovelluksessa ei estä suoria muokkauksia. Avaa kyselyyn liitetty ArcGIS Online -karttataso ArcGIS Onlinessa, poista julkiset muokkausoikeudet (lisäys, päivitys ja poisto) ja arkistoi taso aineistoineen säilytystarpeiden mukaisesti."
-            echo "Älä poista tasoa, jos siihen tallennetut vastaukset pitää säilyttää."
+            echo "Kyselyiden sulkeminen verkkosovelluksessa ei estä suoria muokkauksia. Avaa jokaisen suljetun kyselyn ArcGIS Online -karttataso ArcGIS Onlinessa, poista julkiset muokkausoikeudet (lisäys, päivitys ja poisto) ja arkistoi tasot aineistoineen säilytystarpeiden mukaisesti."
+            echo "Älä poista tasoja, jos niihin tallennetut vastaukset pitää säilyttää."
           } >> "$GITHUB_STEP_SUMMARY"
 
   require-main:
