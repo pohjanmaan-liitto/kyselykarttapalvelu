@@ -73,9 +73,9 @@ Ota käyttöönotossa käyttöön seuraavat repository-asetukset:
    arvoa. ArcGIS-tason URL ei ole salaisuus: selain käyttää sitä ja se päätyy
    julkaistuun asetustiedostoon. Älä lisää muuttujaan tai kyselypohjaan
    tunnuksia tai tokeneita.
-4. Varmista repositoryn tai organisaation käytännöistä, ettei `GITHUB_TOKEN`-
-   oikeuksia ole rajoitettu niin, että `Actions: read` tai sulkemistyönkulun
-   `Actions: write` estyy. Työnkulut määrittävät tarvitsemansa oikeudet itse.
+4. Varmista repositoryn tai organisaation käytännöistä, ettei
+   sulkemistyönkulun `GITHUB_TOKEN`-oikeutta `Actions: write` ole estetty.
+   Julkaisutyönkulku lukee muuttujan suoraan Actionsin `vars`-kontekstista.
 
 Molemmat työnkulut käynnistetään **Actions**-välilehdeltä `main`-haarassa.
 Niitä ei voi käyttää muilta haaroilta.

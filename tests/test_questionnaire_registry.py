@@ -89,6 +89,7 @@ class QuestionnaireRegistryTests(unittest.TestCase):
         }
         requests = []
         summary_path = self.root / "summary.md"
+        environment_path = self.root / "github-env"
 
         def fake_api_request(method, path, payload=None):
             requests.append((method, path, payload))
@@ -102,6 +103,8 @@ class QuestionnaireRegistryTests(unittest.TestCase):
             {
                 "QUESTIONNAIRE_ID": "demo-kysely",
                 "GITHUB_STEP_SUMMARY": str(summary_path),
+                "GITHUB_ENV": str(environment_path),
+                "QUESTIONNAIRE_REGISTRY_JSON": json.dumps(state),
             },
         ), mock.patch.object(
             registry, "api_request", side_effect=fake_api_request
@@ -109,7 +112,8 @@ class QuestionnaireRegistryTests(unittest.TestCase):
             registry.deactivate_questionnaire()
 
         self.assertFalse(state["demo-kysely"]["active"])
-        self.assertEqual([request[0] for request in requests], ["GET", "PATCH"])
+        self.assertEqual([request[0] for request in requests], ["PATCH"])
+        self.assertIn('"active":false', environment_path.read_text(encoding="utf-8"))
         summary = summary_path.read_text(encoding="utf-8")
         self.assertIn("Demo (`demo-kysely`)", summary)
         self.assertNotIn("FeatureServer", summary)
