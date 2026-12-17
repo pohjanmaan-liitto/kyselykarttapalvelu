@@ -1,0 +1,85 @@
+name: Deactivate questionnaire
+
+on:
+  workflow_dispatch:
+    inputs:
+      questionnaire_id:
+        description: Questionnaire identifier, for example demo-kysely
+        required: true
+        type: string
+
+permissions:
+  actions: write
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Configure Pages
+        uses: actions/configure-pages@v5
+
+      - name: Deactivate questionnaire in registry
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_API_URL: ${{ github.api_url }}
+          QUESTIONNAIRE_ID: ${{ inputs.questionnaire_id }}
+        run: python3 scripts/questionnaire_registry.py deactivate
+
+      - name: Build site from questionnaire registry
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_API_URL: ${{ github.api_url }}
+        run: python3 scripts/questionnaire_registry.py build --output _site
+
+      - name: Upload site
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
+
+      - name: List active questionnaire links
+        if: success()
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_API_URL: ${{ github.api_url }}
+          PAGES_URL: ${{ steps.deployment.outputs.page_url }}
+        run: python3 scripts/questionnaire_registry.py summary
+
+      - name: Remind about ArcGIS Online editing permissions
+        if: always()
+        run: |
+          {
+            echo "## Seuraava vaihe: ArcGIS Online"
+            echo
+            echo "Kyselyn sulkeminen verkkosovelluksessa ei estä suoria muokkauksia. Avaa kyselyyn liitetty ArcGIS Online -karttataso ArcGIS Onlinessa, poista julkiset muokkausoikeudet (lisäys, päivitys ja poisto) ja arkistoi taso aineistoineen säilytystarpeiden mukaisesti."
+            echo "Älä poista tasoa, jos siihen tallennetut vastaukset pitää säilyttää."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  require-main:
+    if: github.ref != 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require main branch
+        run: |
+          echo "::error::Run this workflow from the main branch."
+          exit 1

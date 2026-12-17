@@ -1,7 +1,8 @@
 {
+  "id": "demo-kysely",
   "appTitle": "Paikkatietokysely",
-  "active": true,
-  "featureLayerUrl": "https://services-eu1.arcgis.com/z24C2b6GIPePq4fS/arcgis/rest/services/POC_datakeskushankkeet_julkinen_syotto/FeatureServer/0",
+  "active": false,
+  "featureLayerUrl": "__FROM_GITHUB_VARIABLE__",
   "map": {
     "basemap": "topo-vector",
     "initialView": {

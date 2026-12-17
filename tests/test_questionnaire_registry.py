@@ -1,0 +1,120 @@
+import json
+import os
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+import scripts.questionnaire_registry as registry
+
+
+class QuestionnaireRegistryTests(unittest.TestCase):
+    def setUp(self):
+        self.temporary_directory = tempfile.TemporaryDirectory()
+        self.root = Path(self.temporary_directory.name)
+        (self.root / "src").mkdir()
+        (self.root / "questionnaires").mkdir()
+        (self.root / "index.html").write_text("<main></main>", encoding="utf-8")
+        (self.root / "src" / "app.js").write_text("app", encoding="utf-8")
+        self.templates = {
+            "demo-kysely": {
+                "id": "demo-kysely",
+                "appTitle": "Demo",
+                "active": False,
+                "featureLayerUrl": "__FROM_GITHUB_VARIABLE__",
+            },
+            "kysely-2": {
+                "id": "kysely-2",
+                "appTitle": "Kysely 2",
+                "active": False,
+                "featureLayerUrl": "__FROM_GITHUB_VARIABLE__",
+            },
+        }
+        for questionnaire_id, config in self.templates.items():
+            path = self.root / "questionnaires" / f"{questionnaire_id}.json"
+            path.write_text(json.dumps(config), encoding="utf-8")
+
+    def tearDown(self):
+        self.temporary_directory.cleanup()
+
+    def test_build_publishes_all_registered_questionnaires_and_applies_status(self):
+        questionnaire_registry = {
+            "demo-kysely": {
+                "featureLayerUrl": "https://example.org/FeatureServer/0",
+                "active": True,
+            },
+            "kysely-2": {
+                "featureLayerUrl": "https://example.org/FeatureServer/1",
+                "active": False,
+            },
+        }
+        output = self.root / "site"
+        with mock.patch.object(registry, "ROOT", self.root), mock.patch.object(
+            registry, "read_registry", return_value=questionnaire_registry
+        ):
+            registry.build_site(output)
+
+        published = output / "questionnaires"
+        self.assertEqual(
+            sorted(path.name for path in published.glob("*.json")),
+            ["demo-kysely.json", "kysely-2.json"],
+        )
+        self.assertTrue(json.loads((published / "demo-kysely.json").read_text())["active"])
+        closed = json.loads((published / "kysely-2.json").read_text())
+        self.assertFalse(closed["active"])
+        self.assertEqual(closed["featureLayerUrl"], questionnaire_registry["kysely-2"]["featureLayerUrl"])
+        self.assertTrue((output / "index.html").is_file())
+        self.assertTrue((output / "src" / "app.js").is_file())
+
+    def test_registry_must_match_every_template(self):
+        with self.assertRaisesRegex(RuntimeError, "Missing registry entries: kysely-2"):
+            registry.validate_registry_matches_templates(
+                {"demo-kysely": {
+                    "featureLayerUrl": "https://example.org/FeatureServer/0",
+                    "active": True,
+                }},
+                self.templates,
+            )
+
+    def test_deactivation_persists_in_repository_variable(self):
+        state = {
+            "demo-kysely": {
+                "featureLayerUrl": "https://example.org/FeatureServer/0",
+                "active": True,
+            },
+            "kysely-2": {
+                "featureLayerUrl": "https://example.org/FeatureServer/1",
+                "active": False,
+            },
+        }
+        requests = []
+        summary_path = self.root / "summary.md"
+
+        def fake_api_request(method, path, payload=None):
+            requests.append((method, path, payload))
+            if method == "GET":
+                return {"value": json.dumps(state)}
+            state.update(json.loads(payload["value"]))
+            return None
+
+        with mock.patch.dict(
+            os.environ,
+            {
+                "QUESTIONNAIRE_ID": "demo-kysely",
+                "GITHUB_STEP_SUMMARY": str(summary_path),
+            },
+        ), mock.patch.object(
+            registry, "api_request", side_effect=fake_api_request
+        ), mock.patch.object(registry, "load_templates", return_value=self.templates):
+            registry.deactivate_questionnaire()
+
+        self.assertFalse(state["demo-kysely"]["active"])
+        self.assertEqual([request[0] for request in requests], ["GET", "PATCH"])
+        summary = summary_path.read_text(encoding="utf-8")
+        self.assertIn("Demo (`demo-kysely`)", summary)
+        self.assertNotIn("FeatureServer", summary)
+        self.assertNotIn("https://", summary)
+
+
+if __name__ == "__main__":
+    unittest.main()
