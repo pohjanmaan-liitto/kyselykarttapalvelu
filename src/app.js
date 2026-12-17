@@ -56,7 +56,7 @@ let config;
 async function loadQuestionnaireConfig() {
   const questionnaireIds = new URLSearchParams(window.location.search).getAll("id");
   if (questionnaireIds.length !== 1 || !questionnaireIds[0]) {
-    throw new Error("Kyselytunniste puuttuu. Valitse kysely URL-parametrilla, esimerkiksi ?id=demo.");
+    throw new Error("Kyselytunniste puuttuu. Valitse kysely URL-parametrilla, esimerkiksi ?id=demo-kysely.");
   }
   const questionnaireId = questionnaireIds[0];
   if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(questionnaireId)) {
@@ -67,7 +67,7 @@ async function loadQuestionnaireConfig() {
     const localConfigUrl = new URL(`../questionnaires/${questionnaireId}.local.json`, import.meta.url);
     const localConfigResponse = await fetch(localConfigUrl, { cache: "no-store" });
     if (localConfigResponse.ok) {
-      return localConfigResponse.json();
+      return validateQuestionnaireId(await localConfigResponse.json(), questionnaireId);
     }
     if (localConfigResponse.status !== 404) {
       throw new Error(`Paikallisen kyselyasetuksen lataus epäonnistui (${localConfigResponse.status}).`);
@@ -82,7 +82,14 @@ async function loadQuestionnaireConfig() {
   if (!configResponse.ok) {
     throw new Error(`Kyselyn asetuksen lataus epäonnistui (${configResponse.status}).`);
   }
-  return configResponse.json();
+  return validateQuestionnaireId(await configResponse.json(), questionnaireId);
+}
+
+function validateQuestionnaireId(config, questionnaireId) {
+  if (config?.id !== questionnaireId) {
+    throw new Error(`Kyselyn asetustiedoston tunniste ei vastaa URL-osoitteen tunnistetta "${questionnaireId}".`);
+  }
+  return config;
 }
 
 async function startApp() {
@@ -328,7 +335,9 @@ function validateConfig(config) {
   const geometryTypes = ["point", "polyline", "polygon"];
   const fieldTypes = ["text", "textarea", "number", "date", "email", "tel", "select"];
   const questionnaire = config?.questionnaire;
-  if (!config || typeof config.appTitle !== "string" ||
+  if (!config || typeof config.id !== "string" ||
+      !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(config.id) ||
+      typeof config.appTitle !== "string" ||
       typeof config.active !== "boolean" ||
       typeof config.featureLayerUrl !== "string" || !config.map?.basemap ||
       !config.map.initialView || !geometryTypes.includes(questionnaire?.geometryType) ||
