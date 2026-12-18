@@ -13,9 +13,9 @@
       rel="stylesheet"
       href="https://js.arcgis.com/5.1/@arcgis/core/assets/esri/themes/light/main.css"
     />
-    <link rel="stylesheet" href="./src/styles.css?v=15" />
+    <link rel="stylesheet" href="./src/styles.css?v=16" />
     <script type="module" src="https://js.arcgis.com/5.1/"></script>
-    <script type="module" src="./src/app.js?v=20"></script>
+    <script type="module" src="./src/app.js?v=22"></script>
   </head>
   <body>
     <main class="app">
@@ -27,6 +27,15 @@
           <div class="feature-actions">
             <button id="digitizing-help-button" class="secondary-button help-button" type="button" hidden>
               Digitointiohjeet
+            </button>
+            <button
+              id="digitizing-settings-button"
+              class="secondary-button"
+              type="button"
+              data-i18n="digitizingSettingsButton"
+              hidden
+            >
+              Digitointiasetukset
             </button>
             <button id="geometry-edit-help-button" class="secondary-button help-button" type="button" hidden>
               Geometrian muokkausohjeet
@@ -165,6 +174,31 @@
         <ul id="digitizing-help-list" class="help-list"></ul>
         <div class="dialog-actions">
           <button id="close-digitizing-help-button" class="primary-button" type="button">Sulje</button>
+        </div>
+      </div>
+    </dialog>
+
+    <dialog id="digitizing-settings-dialog" class="form-dialog" aria-labelledby="digitizing-settings-title">
+      <div>
+        <h2 id="digitizing-settings-title" data-i18n="digitizingSettingsTitle">Digitointiasetukset</h2>
+        <p class="form-intro" data-i18n="digitizingSettingsDescription">
+          Ota tarttuminen käyttöön ja valitse kohdekarttatasot.
+        </p>
+        <label class="snapping-toggle">
+          <input id="snapping-enabled" type="checkbox" />
+          <span id="snapping-enabled-label" data-i18n="enableSnappingLabel">Ota tarttuminen käyttöön</span>
+        </label>
+        <fieldset class="snapping-source-list">
+          <legend data-i18n="snappingSourcesLabel">Tarttumisen kohdekarttatasot</legend>
+          <div id="snapping-source-options"></div>
+        </fieldset>
+        <p class="field-help snapping-note" data-i18n="snappingBehaviorNote">
+          Tarttuminen kohdistuu valituilla tasoilla sekä verteksiin että reunaan. Tarkkuus on 5 px.
+        </p>
+        <div class="dialog-actions">
+          <button id="close-digitizing-settings-button" class="primary-button" type="button" data-i18n="close">
+            Sulje
+          </button>
         </div>
       </div>
     </dialog>
