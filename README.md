@@ -27,14 +27,23 @@ Kysely avataan tunnisteella, esimerkiksi
 `https://pohjanmaan-liitto.github.io/kyselykarttapalvelu/?id=<tunniste>`.
 Jokaisella kyselyllä on oma suora osoite; navigointivalikkoa ei tarvita.
 Sivusto tukee usean kyselyn julkaisemista samanaikaisesti.
+Demo-kyselyn käyttöliittymän kielen voi vaihtaa oikean yläkulman Suomi- ja
+Svenska-painikkeilla. Kielivalinta kääntää kyselyn tekstit, mutta ei muuta
+tallennettavia kenttäarvoja.
 
 ## Paikallinen käynnistys
 
 Sovellus ei tarvitse paketinhallintaa tai build-vaihetta. Tarvitset Python 3:n
-paikallista HTTP-palvelinta varten:
+paikallista HTTP-palvelinta varten. PowerShellissä voit käyttää komentoa:
 
 ```powershell
 py -m http.server 8000
+```
+
+Komentokehotteessa (CMD) käytä komentoa:
+
+```cmd
+python -m http.server 8000
 ```
 
 Avaa sitten `http://localhost:8000/?id=demo-kysely`. Käynnistä palvelin
@@ -43,6 +52,24 @@ muut testausohjeet ovat [kyselyohjeissa](docs/questionnaire_instructions.md).
 Paikallisen asetuksen pitää sisältää kyselytunniste ja oikea ArcGIS-tason URL.
 ArcGIS Maps SDK ja kartan taustakartta ladataan Esrin palveluista, joten
 selaimella täytyy olla internet-yhteys.
+
+### Paikallisen palvelimen vianmääritys
+
+Jos `localhost`-osoite ei avaudu eikä terminaaliin tule sivupyynnön GET-riviä,
+pysäytä palvelin painamalla Ctrl+C ja käynnistä se uudelleen sitomalla se
+IPv4-loopback-osoitteeseen. Käytä PowerShellissä komentoa:
+
+```powershell
+py -m http.server 8000 --bind 127.0.0.1
+```
+
+Tai CMD:ssä:
+
+```cmd
+python -m http.server 8000 --bind 127.0.0.1
+```
+
+Avaa silloin `http://127.0.0.1:8000/?id=demo-kysely`.
 
 ## GitHub Pages ja kyselyiden hallinta
 
