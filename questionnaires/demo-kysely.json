@@ -153,6 +153,8 @@
       "digitizingButton": "Digitointiohjeet",
       "digitizingItems": [
         "Aloita digitointi valitsemalla Luo aluekohde.",
+        "Avaa Digitointiasetukset, jos haluat käyttää tarttumista. Tarttuminen kohdistuu valituilla tasoilla sekä verteksiin että reunaan; tarkkuus on 5 px.",
+        "Tarttumiskohteiden listassa näkyy oma digitointitaso ja kartalla näkyvät tausta-aineistotasot. Karttatasojen näkyvyyden muuttaminen päivittää listaa; näkyvä taso lisätään latautumisen jälkeen ja piilotetun tason valinta säilyy, kunnes taso näytetään uudelleen.",
         "Liikuta karttaa vetämällä hiirellä. Lähennä ja loitonna kartan vasemman yläkulman + ja − painikkeilla tai hiiren rullalla.",
         "Napsauta alueen taitepisteet kartalle hiiren vasemmalla painikkeella. Piirrä vähintään kolme erillistä pistettä.",
         "Kun olet lisännyt viimeisen taitepisteen, paina Enter. Kartta sulkee polygonin yhdistämällä viimeisen ja ensimmäisen pisteen.",
