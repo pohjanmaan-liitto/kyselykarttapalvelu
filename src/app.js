@@ -1,9 +1,10 @@
-import { localeText, questionnaireTranslations } from "./translations.js?v=3";
+import { localeText, questionnaireTranslations } from "./translations.js?v=4";
 
 const statusElement = document.querySelector("#app-status");
 const createFeatureButton = document.querySelector("#create-feature-button");
 const viewFeaturesButton = document.querySelector("#view-features-button");
 const digitizingHelpButton = document.querySelector("#digitizing-help-button");
+const digitizingSettingsButton = document.querySelector("#digitizing-settings-button");
 const geometryEditHelpButton = document.querySelector("#geometry-edit-help-button");
 const respondentStepButton = document.querySelector("#respondent-step-button");
 const respondentStep = document.querySelector("#respondent-step");
@@ -29,6 +30,9 @@ const featuresTableBody = document.querySelector("#features-table-body");
 const featuresTableCount = document.querySelector("#features-table-count");
 const featuresTableHeaderRow = document.querySelector("#features-table-header-row");
 const digitizingHelpDialog = document.querySelector("#digitizing-help-dialog");
+const digitizingSettingsDialog = document.querySelector("#digitizing-settings-dialog");
+const snappingEnabledCheckbox = document.querySelector("#snapping-enabled");
+const snappingSourceOptions = document.querySelector("#snapping-source-options");
 const geometryEditHelpDialog = document.querySelector("#geometry-edit-help-dialog");
 const thankYouDialog = document.querySelector("#thank-you-dialog");
 const mapLayerPanel = document.querySelector(".map-layer-panel");
@@ -42,6 +46,12 @@ const appState = {
   features: [],
   submissionInProgress: false,
   submissionComplete: false
+};
+
+const snappingSettings = {
+  enabled: false,
+  responseLayerEnabled: true,
+  distance: 5
 };
 
 let view;
@@ -358,10 +368,18 @@ async function startApp() {
   }
   sketchViewModel = new SketchViewModel({
     view,
-    layer: graphicsLayer
+    layer: graphicsLayer,
+    snappingOptions: {
+      enabled: snappingSettings.enabled,
+      featureEnabled: true,
+      selfEnabled: false,
+      distance: snappingSettings.distance,
+      featureSources: [{ layer: graphicsLayer, enabled: true }]
+    }
   });
   sketchViewModel.on("create", handleSketchEvent);
   sketchViewModel.on("update", handleGeometryUpdateEvent);
+  renderSnappingSourceOptions();
   respondentStepButton.disabled = false;
   setTranslatedStatus("mapReady");
 }
@@ -401,6 +419,7 @@ function configureBackgroundLayers(map, GeoJSONLayer, FeatureLayer) {
       label,
       status,
       attribution,
+      snappingEnabled: false,
       statusKey: "layerNotLoaded",
       errorMessage: "",
       loadPromise: null
@@ -445,6 +464,7 @@ function updateBackgroundLayerLanguage() {
     renderLayerAttribution(layerState, layerConfig);
     updateBackgroundLayerStatus(layerState);
   });
+  renderSnappingSourceOptions();
 }
 
 function renderLayerAttribution(layerState, layerConfig) {
@@ -510,6 +530,7 @@ async function setBackgroundLayerVisibility(layerState) {
   const { layer, toggle } = layerState;
   if (!toggle.checked) {
     layer.visible = false;
+    renderSnappingSourceOptions();
     return;
   }
 
@@ -545,9 +566,71 @@ async function setBackgroundLayerVisibility(layerState) {
     layerState.statusKey = "layerLoadFailed";
     layerState.errorMessage = error.message;
     updateBackgroundLayerStatus(layerState);
+    renderSnappingSourceOptions();
     return;
   }
   toggle.disabled = false;
+  renderSnappingSourceOptions();
+}
+
+function renderSnappingSourceOptions() {
+  const visibleLayers = backgroundLayerStates.filter(
+    (layerState) => layerState.toggle.checked && layerState.layer?.visible
+  );
+  const responseLayerLabel = document.createElement("label");
+  responseLayerLabel.className = "snapping-source-option";
+  const responseLayerCheckbox = document.createElement("input");
+  responseLayerCheckbox.type = "checkbox";
+  responseLayerCheckbox.checked = snappingSettings.responseLayerEnabled;
+  responseLayerCheckbox.addEventListener("change", () => {
+    snappingSettings.responseLayerEnabled = responseLayerCheckbox.checked;
+    applySnappingOptions();
+  });
+  const responseLayerText = document.createElement("span");
+  responseLayerText.textContent = text("responseFeaturesLayer");
+  responseLayerLabel.append(responseLayerCheckbox, responseLayerText);
+
+  const backgroundLayerOptions = visibleLayers.map((layerState) => {
+    const label = document.createElement("label");
+    label.className = "snapping-source-option";
+    const checkbox = document.createElement("input");
+    checkbox.type = "checkbox";
+    checkbox.checked = layerState.snappingEnabled;
+    checkbox.addEventListener("change", () => {
+      layerState.snappingEnabled = checkbox.checked;
+      applySnappingOptions();
+    });
+    const layerLabel = document.createElement("span");
+    layerLabel.textContent = layerState.layer.title;
+    label.append(checkbox, layerLabel);
+    return label;
+  });
+
+  snappingSourceOptions.replaceChildren(responseLayerLabel, ...backgroundLayerOptions);
+  applySnappingOptions();
+}
+
+function applySnappingOptions() {
+  if (!sketchViewModel) {
+    return;
+  }
+  const snappingOptions = sketchViewModel.snappingOptions;
+  const sources = [];
+  if (snappingSettings.responseLayerEnabled) {
+    sources.push({ layer: graphicsLayer, enabled: true });
+  }
+  backgroundLayerStates.forEach((layerState) => {
+    if (layerState.snappingEnabled && layerState.toggle.checked && layerState.layer?.visible) {
+      sources.push({ layer: layerState.layer, enabled: true });
+    }
+  });
+
+  snappingOptions.enabled = snappingSettings.enabled;
+  snappingOptions.featureEnabled = true;
+  snappingOptions.selfEnabled = false;
+  snappingOptions.distance = snappingSettings.distance;
+  snappingOptions.featureSources.removeAll();
+  snappingOptions.featureSources.addMany(sources);
 }
 
 function validateConfig(config) {
@@ -819,6 +902,7 @@ function activateFeatureStep() {
   createFeatureButton.hidden = false;
   createFeatureButton.disabled = false;
   digitizingHelpButton.hidden = false;
+  digitizingSettingsButton.hidden = false;
 }
 
 function activateSubmissionStep() {
@@ -1241,11 +1325,13 @@ async function submitResponse() {
     createFeatureButton.hidden = true;
     viewFeaturesButton.hidden = true;
     digitizingHelpButton.hidden = true;
+    digitizingSettingsButton.hidden = true;
     geometryEditHelpButton.hidden = true;
     createFeatureButton.disabled = true;
     respondentStepButton.disabled = true;
     viewFeaturesButton.disabled = true;
     digitizingHelpButton.disabled = true;
+    digitizingSettingsButton.disabled = true;
     completeWorkflow();
     setTranslatedStatus("submissionComplete", {
       successful: successfulAddCount,
@@ -1623,6 +1709,17 @@ digitizingHelpButton.addEventListener("click", () => {
   digitizingHelpDialog.showModal();
 });
 
+digitizingSettingsButton.addEventListener("click", () => {
+  snappingEnabledCheckbox.checked = snappingSettings.enabled;
+  renderSnappingSourceOptions();
+  digitizingSettingsDialog.showModal();
+});
+
+snappingEnabledCheckbox.addEventListener("change", () => {
+  snappingSettings.enabled = snappingEnabledCheckbox.checked;
+  applySnappingOptions();
+});
+
 geometryEditHelpButton.addEventListener("click", () => {
   geometryEditHelpDialog.showModal();
 });
@@ -1652,6 +1749,10 @@ cancelGeometryEditButton.addEventListener("click", () => {
 
 document.querySelector("#close-digitizing-help-button").addEventListener("click", () => {
   digitizingHelpDialog.close();
+});
+
+document.querySelector("#close-digitizing-settings-button").addEventListener("click", () => {
+  digitizingSettingsDialog.close();
 });
 
 document.querySelector("#close-geometry-edit-help-button").addEventListener("click", () => {
