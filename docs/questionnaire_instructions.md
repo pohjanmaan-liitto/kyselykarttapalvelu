@@ -126,6 +126,25 @@ aineistoista. Tausta-aineistojen näkyvyyttä voi hallita kartan
 **Karttatasot**-paneelissa. Aineistojen alkuperä ja lisensointitiedot ovat
 näkyvissä samaisessa paneelissa.
 
+## Digitointiasetukset ja tarttuminen
+
+Vastaajatietojen tallentamisen jälkeen **Digitointiasetukset**-painike avaa
+tarttumisasetukset. Tarttuminen on oletuksena pois käytöstä, ja sen voi ottaa
+käyttöön valintaruudusta. Käyttöönotossa omat digitoitavat kohteet valitaan
+automaattisesti tarttumisen kohteeksi, mutta valinnan voi poistaa. Asetukset
+vaikuttavat heti. Tarttumisen tarkkuus on kiinteä 5 pikseliä näytöllä; käyttäjä
+ei voi muuttaa sitä. Kun tarttuminen on käytössä, se kohdistuu valituilla
+tasoilla aina sekä verteksiin että reunaan (myös päätepisteisiin). SDK ei tarjoa
+näille erillisiä valintoja.
+Self-snappingin geometria-apulinjat eivät ole käytössä.
+
+**Tarttumisen kohdekarttatasot**-listassa näkyvät omat digitoitavat kohteet ja
+kaikki kyselyn tausta-aineistotasot. Piilotettu taustataso tulee automaattisesti
+näkyviin, kun valitset sen tarttumisen kohteeksi. Jos poistat tason
+tarttumiskohdevalinnan, taso jää näkyviin. Tasojen näkyvyyttä voi aina hallita
+kartan **Karttatasot**-paneelista. Kun tarttuminen poistetaan käytöstä, kaikki
+kohdetasojen valinnat tyhjentyvät.
+
 ## Paikallinen käynnistys
 
 Sovellus ei tarvitse paketinhallintaa tai build-vaihetta. Tarvitset Python 3:n,
@@ -166,7 +185,8 @@ tallentuvat linkitettyyn ArcGIS Hosted Feature Layeriin vasta lähetyksen jälke
    aktivoituu vasta molempien tietojen täyttämisen jälkeen.
 4. Valitse **Tallenna vastaajan tiedot**. Vaihe 2 avautuu, mutta digitointi ei
    ala automaattisesti. Tilaviesti ohjaa aloittamaan valitsemalla **Luo
-   aluekohde** ja mainitsee **Digitointiohjeet**-painikkeen. Karttaa voi siirtää
+   aluekohde** ja mainitsee **Digitointiohjeet**- ja
+   **Digitointiasetukset**-painikkeet. Karttaa voi siirtää
    hiirellä vetämällä ja lähentää tai loitontaa +-painikkeilla tai hiiren
    rullalla. Piirrä alue vasemmalla hiiren painikkeella vähintään kolmella
    erillisellä pisteellä. Päätä piirto Enter-näppäimellä tai Sketchin muulla
@@ -199,7 +219,12 @@ tallentuvat linkitettyyn ArcGIS Hosted Feature Layeriin vasta lähetyksen jälke
     kohteen, vastauslähetys lukittuu, kunnes luot uuden kohteen.
 11. Avaa **Digitointiohjeet**-painike ja varmista, että ohjeessa kerrotaan
     taitepisteistä, Enterillä viimeistelystä, peruuttamisesta ja
-    virheilmoituksen jälkeisestä uudelleenpiirrosta.
+    virheilmoituksen jälkeisestä uudelleenpiirrosta. Avaa myös
+    **Digitointiasetukset**: tarkista, että oma digitointitaso näkyy aina ja
+    että tausta-aineisto näkyy valittavana vain kartan **Karttatasot**-paneelissa
+    näkyvänä ollessaan. Kytke taustataso näkyviin ja pois ja varmista, että
+    tarttumiskohteiden lista päivittyy, piilotetun tason valinta säilyy
+    uudelleen näyttämistä varten ja uusi näkyvä taso tulee valitsemattomana.
 12. Testaa peruutus piirtämällä toinen alue ja valitsemalla **Peruuta kohde**.
     Keskeneräisen alueen tulee poistua, mutta aiemmin tallennetun jäädä kartalle.
 13. Valitse vaihe 1 eli **Vastaajan tiedot**. Tarkista tiedot, muokkaa niitä ja
