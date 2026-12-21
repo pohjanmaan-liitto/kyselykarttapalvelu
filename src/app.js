@@ -1,4 +1,4 @@
-import { localeText, questionnaireTranslations } from "./translations.js?v=5";
+import { localeText, questionnaireTranslations } from "./translations.js?v=7";
 
 const statusElement = document.querySelector("#app-status");
 const createFeatureButton = document.querySelector("#create-feature-button");
@@ -9,7 +9,12 @@ const geometryEditHelpButton = document.querySelector("#geometry-edit-help-butto
 const respondentStepButton = document.querySelector("#respondent-step-button");
 const respondentStep = document.querySelector("#respondent-step");
 const featuresStep = document.querySelector("#features-step");
+const networkStatusStep = document.querySelector("#network-status-step");
+const networkStatusStepButton = document.querySelector("#network-status-step-button");
+const networkStatusStepNumber = document.querySelector("#network-status-step-number");
+const networkStatusStepLabel = document.querySelector("#network-status-step-label");
 const submissionStep = document.querySelector("#submission-step");
+const submissionStepNumber = document.querySelector("#submission-step-number");
 const submissionStepNote = document.querySelector("#submission-step-note");
 const submitResponseButton = document.querySelector("#submit-response-button");
 const cancelDrawingButton = document.querySelector("#cancel-drawing-button");
@@ -25,6 +30,11 @@ const featureDialog = document.querySelector("#feature-dialog");
 const featureForm = document.querySelector("#feature-form");
 const featureFields = document.querySelector("#feature-fields");
 const saveFeatureButton = document.querySelector("#save-feature-button");
+const networkStatusDialog = document.querySelector("#network-status-dialog");
+const networkStatusForm = document.querySelector("#network-status-form");
+const networkStatusIntro = document.querySelector("#network-status-intro");
+const networkStatusFields = document.querySelector("#network-status-fields");
+const saveNetworkStatusButton = document.querySelector("#save-network-status-button");
 const featuresTableDialog = document.querySelector("#features-table-dialog");
 const featuresTableBody = document.querySelector("#features-table-body");
 const featuresTableCount = document.querySelector("#features-table-count");
@@ -44,6 +54,7 @@ const appHeader = document.querySelector(".app-header");
 
 const appState = {
   respondent: null,
+  networkOverview: null,
   responseId: null,
   features: [],
   submissionInProgress: false,
@@ -158,6 +169,7 @@ function setLanguage(language) {
   const previousSubmitText = submitResponseButton.textContent;
   const respondentValues = getFormValues(respondentForm);
   const featureValues = getFormValues(featureForm);
+  const networkStatusValues = getFormValues(networkStatusForm);
   const activeEditor = featuresTableBody.querySelector(".editable-cell-editor");
   const activeEditorState = activeEditor
     ? {
@@ -193,8 +205,10 @@ function setLanguage(language) {
   configureQuestionnaireUi();
   restoreFormValues(respondentForm, respondentValues);
   restoreFormValues(featureForm, featureValues);
+  restoreFormValues(networkStatusForm, networkStatusValues);
   updateRespondentSubmitState();
   updateFeatureSubmitState();
+  updateNetworkStatusSubmitState();
   updateBackgroundLayerLanguage();
   renderFeaturesTable();
 
@@ -222,8 +236,18 @@ function setLanguage(language) {
       ? config.questionnaire.buttons.saveRespondentEdit
       : config.questionnaire.buttons.saveRespondent;
   }
+  if (networkStatusDialog.open && config.questionnaire.networkOverview) {
+    networkStatusIntro.textContent = config.questionnaire.networkOverview.description;
+    saveNetworkStatusButton.textContent = appState.networkOverview
+      ? config.questionnaire.buttons.saveNetworkStatusEdit
+      : config.questionnaire.buttons.saveNetworkStatus;
+  }
   if (submissionStep.classList.contains("workflow-step-item--pending")) {
-    submissionStepNote.textContent = text("locked");
+    submissionStepNote.textContent = appState.features.length === 0
+      ? text("locked")
+      : config.questionnaire.networkOverview && !appState.networkOverview
+        ? text("networkOverviewRequired")
+        : text("locked");
   } else if (appState.submissionComplete) {
     submissionStepNote.textContent = text("ready");
   } else {
@@ -295,6 +319,7 @@ async function startApp() {
     MapView,
     GraphicsLayer,
     GeoJSONLayer,
+    TileLayer,
     SketchViewModel,
     SimplifyOperator,
     GeodeticAreaOperator,
@@ -306,6 +331,7 @@ async function startApp() {
     "@arcgis/core/views/MapView.js",
     "@arcgis/core/layers/GraphicsLayer.js",
     "@arcgis/core/layers/GeoJSONLayer.js",
+    "@arcgis/core/layers/TileLayer.js",
     "@arcgis/core/widgets/Sketch/SketchViewModel.js",
     "@arcgis/core/geometry/operators/simplifyOperator.js",
     "@arcgis/core/geometry/operators/geodeticAreaOperator.js",
@@ -331,7 +357,7 @@ async function startApp() {
     basemap: config.map.basemap
   });
 
-  configureBackgroundLayers(map, GeoJSONLayer, FeatureLayer);
+  configureBackgroundLayers(map, GeoJSONLayer, FeatureLayer, TileLayer);
 
   graphicsLayer = new GraphicsLayer({ title: text("responseFeaturesLayer") });
   map.add(graphicsLayer);
@@ -386,7 +412,7 @@ async function startApp() {
   setTranslatedStatus("mapReady");
 }
 
-function configureBackgroundLayers(map, GeoJSONLayer, FeatureLayer) {
+function configureBackgroundLayers(map, GeoJSONLayer, FeatureLayer, TileLayer) {
   backgroundLayerStates = [];
   const layerConfigs = config.map.backgroundLayers ?? [];
   const enabledLayers = layerConfigs.filter((layer) => layer.enabled);
@@ -416,6 +442,7 @@ function configureBackgroundLayers(map, GeoJSONLayer, FeatureLayer) {
     mapLayerOptions.append(row);
     const layerState = {
       id: layerConfig.id,
+      type: layerConfig.type ?? "geojson",
       layer: null,
       toggle,
       label,
@@ -424,24 +451,57 @@ function configureBackgroundLayers(map, GeoJSONLayer, FeatureLayer) {
       snappingEnabled: false,
       statusKey: "layerNotLoaded",
       errorMessage: "",
-      loadPromise: null
+      loadPromise: null,
+      snappable: layerConfig.type !== "tile"
     };
     backgroundLayerStates.push(layerState);
     renderLayerAttribution(layerState, layerConfig);
     updateBackgroundLayerStatus(layerState);
 
-    const Layer = layerConfig.type === "feature" ? FeatureLayer : GeoJSONLayer;
+    const Layer = layerConfig.type === "feature"
+      ? FeatureLayer
+      : layerConfig.type === "tile"
+        ? TileLayer
+        : GeoJSONLayer;
     const layerOptions = {
       url: new URL(layerConfig.url, document.baseURI).href,
       title: layerConfig.title,
-      visible: false,
-      popupEnabled: layerConfig.popupEnabled === true
+      visible: false
     };
-    if (!(layerConfig.type === "feature" && layerConfig.useServiceRenderer === true)) {
+    if (layerConfig.type !== "tile") {
+      layerOptions.popupEnabled = layerConfig.popupEnabled === true;
+    }
+    if (layerConfig.popupFields || layerConfig.popupExpressions) {
+      const popupTemplate = {
+        title: layerConfig.popupTitle ?? layerConfig.title,
+        content: layerConfig.popupFields ? [{
+          type: "fields",
+          fieldInfos: layerConfig.popupFields.map((field) => ({
+            fieldName: field.fieldName,
+            label: field.label
+          }))
+        }] : ""
+      };
+      if (layerConfig.popupExpressions) {
+        popupTemplate.expressionInfos = layerConfig.popupExpressions.map(
+          (expression) => ({
+            name: expression.name,
+            expression: expression.expression
+          })
+        );
+      }
+      layerOptions.popupTemplate = popupTemplate;
+    }
+    if (layerConfig.type !== "tile" &&
+        !(layerConfig.type === "feature" && layerConfig.useServiceRenderer === true)) {
       layerOptions.renderer = createBackgroundRenderer(layerConfig);
     }
     const layer = new Layer(layerOptions);
-    map.add(layer);
+    if (layerConfig.type === "tile") {
+      map.add(layer, 0);
+    } else {
+      map.add(layer);
+    }
     layerState.layer = layer;
     toggle.addEventListener("change", () => {
       void setBackgroundLayerVisibility(layerState);
@@ -545,7 +605,7 @@ async function setBackgroundLayerVisibility(layerState) {
 
   try {
     await layerState.loadPromise;
-    if (layer.popupEnabled && !layer.popupTemplate) {
+    if (layerState.type === "feature" && layer.popupEnabled && !layer.popupTemplate) {
       layer.popupTemplate = {
         title: layer.title,
         content: [{
@@ -589,26 +649,28 @@ function renderSnappingSourceOptions() {
   responseLayerText.textContent = text("responseFeaturesLayer");
   responseLayerLabel.append(responseLayerCheckbox, responseLayerText);
 
-  const backgroundLayerOptions = backgroundLayerStates.map((layerState) => {
-    const label = document.createElement("label");
-    label.className = "snapping-source-option";
-    const checkbox = document.createElement("input");
-    checkbox.type = "checkbox";
-    checkbox.checked = layerState.snappingEnabled;
-    checkbox.addEventListener("change", () => {
-      layerState.snappingEnabled = checkbox.checked;
-      if (checkbox.checked && !layerState.toggle.checked) {
-        layerState.toggle.checked = true;
-        void setBackgroundLayerVisibility(layerState);
-      } else {
-        applySnappingOptions();
-      }
+  const backgroundLayerOptions = backgroundLayerStates
+    .filter((layerState) => layerState.snappable)
+    .map((layerState) => {
+      const label = document.createElement("label");
+      label.className = "snapping-source-option";
+      const checkbox = document.createElement("input");
+      checkbox.type = "checkbox";
+      checkbox.checked = layerState.snappingEnabled;
+      checkbox.addEventListener("change", () => {
+        layerState.snappingEnabled = checkbox.checked;
+        if (checkbox.checked && !layerState.toggle.checked) {
+          layerState.toggle.checked = true;
+          void setBackgroundLayerVisibility(layerState);
+        } else {
+          applySnappingOptions();
+        }
+      });
+      const layerLabel = document.createElement("span");
+      layerLabel.textContent = layerState.layer.title;
+      label.append(checkbox, layerLabel);
+      return label;
     });
-    const layerLabel = document.createElement("span");
-    layerLabel.textContent = layerState.layer.title;
-    label.append(checkbox, layerLabel);
-    return label;
-  });
 
   snappingSourceOptions.replaceChildren(responseLayerLabel, ...backgroundLayerOptions);
   snappingSourceList.disabled = !snappingSettings.enabled;
@@ -628,7 +690,8 @@ function applySnappingOptions() {
     sources.push({ layer: graphicsLayer, enabled: true });
   }
   backgroundLayerStates.forEach((layerState) => {
-    if (layerState.snappingEnabled && layerState.toggle.checked && layerState.layer?.visible) {
+    if (layerState.snappable && layerState.snappingEnabled &&
+        layerState.toggle.checked && layerState.layer?.visible) {
       sources.push({ layer: layerState.layer, enabled: true });
     }
   });
@@ -643,7 +706,7 @@ function applySnappingOptions() {
 
 function validateConfig(config) {
   const geometryTypes = ["point", "polyline", "polygon"];
-  const fieldTypes = ["text", "textarea", "number", "date", "email", "tel", "select"];
+  const fieldTypes = ["text", "textarea", "number", "date", "email", "tel", "select", "multiselect"];
   const questionnaire = config?.questionnaire;
   if (!config || typeof config.id !== "string" ||
       !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(config.id) ||
@@ -668,25 +731,54 @@ function validateConfig(config) {
       backgroundLayers.some((layer) =>
         !layer || typeof layer.id !== "string" || typeof layer.title !== "string" ||
         typeof layer.url !== "string" ||
-        (layer.type !== undefined && !["geojson", "feature"].includes(layer.type)) ||
+        (layer.type !== undefined && !["geojson", "feature", "tile"].includes(layer.type)) ||
         (layer.useServiceRenderer !== undefined &&
           typeof layer.useServiceRenderer !== "boolean") ||
         (layer.useServiceRenderer === true && layer.type !== "feature") ||
         (layer.popupEnabled !== undefined && typeof layer.popupEnabled !== "boolean") ||
         (layer.popupEnabled === true && layer.type !== "feature") ||
-        !["point", "polyline"].includes(layer.geometryType) ||
+        (layer.popupTitle !== undefined &&
+          (typeof layer.popupTitle !== "string" || !layer.popupTitle.trim())) ||
+        (layer.popupFields !== undefined &&
+          (layer.type !== "feature" || layer.popupEnabled !== true ||
+           !Array.isArray(layer.popupFields) || layer.popupFields.length === 0 ||
+           layer.popupFields.some((field) =>
+             !field || typeof field.fieldName !== "string" || !field.fieldName.trim() ||
+             typeof field.label !== "string" || !field.label.trim()))) ||
+        (layer.popupExpressions !== undefined &&
+          (layer.type !== "feature" || layer.popupEnabled !== true ||
+           !Array.isArray(layer.popupExpressions) || layer.popupExpressions.length === 0 ||
+           layer.popupExpressions.some((expression) =>
+             !expression || typeof expression.name !== "string" || !expression.name.trim() ||
+             typeof expression.expression !== "string" || !expression.expression.trim()) ||
+           new Set(layer.popupExpressions.map((expression) => expression.name)).size !==
+             layer.popupExpressions.length)) ||
+        (layer.popupFields !== undefined &&
+          layer.popupFields.some((field) =>
+            field.fieldName.startsWith("expression/") &&
+            (!Array.isArray(layer.popupExpressions) ||
+             !layer.popupExpressions.some((expression) =>
+               `expression/${expression.name}` === field.fieldName)))) ||
+        (layer.type !== "tile" && !["point", "polyline"].includes(layer.geometryType)) ||
         typeof layer.enabled !== "boolean")) {
     throw new Error("Asetustiedoston taustatasojen määritys on virheellinen.");
   }
   if (isUnresolvedUrl(config.featureLayerUrl) ||
       backgroundLayers.some((layer) =>
-        layer.type === "feature" && isUnresolvedUrl(layer.url))) {
+        ["feature", "tile"].includes(layer.type) && isUnresolvedUrl(layer.url))) {
     throw new Error("ArcGIS-palveluosoite puuttuu. Käytä paikallista .local.json-asetusta tai julkaisuhetkellä täydennettyä asetusta.");
   }
   const requiredLabels = [
     questionnaire.steps.respondent,
     questionnaire.steps.features,
     questionnaire.steps.submission,
+    ...(questionnaire.networkOverview ? [
+      questionnaire.steps.networkStatus,
+      questionnaire.networkOverview.title,
+      questionnaire.networkOverview.description,
+      questionnaire.buttons.saveNetworkStatus,
+      questionnaire.buttons.saveNetworkStatusEdit
+    ] : []),
     questionnaire.featureActionLabel,
     questionnaire.submitLabel,
     questionnaire.optionalLabel,
@@ -702,6 +794,11 @@ function validateConfig(config) {
       [...questionnaire.help.digitizingItems, ...questionnaire.help.geometryEditingItems]
         .some((item) => typeof item !== "string" || !item.trim())) {
     throw new Error("Asetustiedoston kyselyn otsikoista, painikkeista tai ohjeista puuttuu tekstiä.");
+  }
+  if (questionnaire.networkOverview !== undefined &&
+      (!questionnaire.networkOverview ||
+       !Array.isArray(questionnaire.networkOverview.fields))) {
+    throw new Error("Ampumarataverkoston yleistilan määritys puuttuu tai on virheellinen.");
   }
 
   if (config.map.initialView.type === "center") {
@@ -721,7 +818,11 @@ function validateConfig(config) {
     throw new Error("Aloitusnäkymän tyypin pitää olla center tai extent.");
   }
 
-  const fields = [...questionnaire.respondent.fields, ...questionnaire.features.fields];
+  const fields = [
+    ...questionnaire.respondent.fields,
+    ...questionnaire.features.fields,
+    ...(questionnaire.networkOverview?.fields ?? [])
+  ];
   const names = fields.map((field) => field.name);
   if (new Set(names).size !== names.length ||
       names.includes(questionnaire.systemFields.localId) ||
@@ -739,14 +840,50 @@ function validateConfig(config) {
     if (field.validation != null && typeof field.validation !== "object") {
       throw new Error(`Kentän ${field.label} validointimääritys ei kelpaa.`);
     }
-    if (field.type === "select" &&
+    if (field.sectionTitle !== undefined &&
+        (typeof field.sectionTitle !== "string" || !field.sectionTitle.trim())) {
+      throw new Error(`Kentän ${field.label} alaosion otsikko ei kelpaa.`);
+    }
+    if (["select", "multiselect"].includes(field.type) &&
         (!Array.isArray(field.options) || field.options.length === 0 ||
           field.options.some((option) => !option.label || option.value == null))) {
       throw new Error(`Valintakentän ${field.label} vaihtoehdot puuttuvat tai ovat virheelliset.`);
     }
-    if (field.type === "select" &&
+    if (["select", "multiselect"].includes(field.type) &&
         new Set(field.options.map((option) => String(option.value))).size !== field.options.length) {
       throw new Error(`Valintakentän ${field.label} vaihtoehtojen arvojen pitää olla yksilöllisiä.`);
+    }
+    if (field.defaultValue !== undefined &&
+        (field.type !== "select" ||
+         !field.options.some((option) => String(option.value) === String(field.defaultValue)))) {
+      throw new Error(`Kentän ${field.label} oletusarvo ei kelpaa.`);
+    }
+    if (field.visibleWhen != null) {
+      const dependency = fields.find((candidate) => candidate.name === field.visibleWhen.field);
+      if (!dependency || !["select", "multiselect"].includes(dependency.type) ||
+          !Array.isArray(dependency.options) ||
+          !Array.isArray(field.visibleWhen.values) || field.visibleWhen.values.length === 0 ||
+          field.visibleWhen.values.some((value) =>
+            !dependency.options.some((option) => String(option.value) === String(value)))) {
+        throw new Error(`Kentän ${field.label} näyttöehto ei kelpaa.`);
+      }
+    }
+    if (field.inlineWith != null) {
+      const dependency = fields.find((candidate) =>
+        candidate.name === field.inlineWith.field
+      );
+      if (!dependency || dependency.type !== "multiselect" ||
+          !dependency.options.some((option) =>
+            String(option.value) === String(field.inlineWith.value)
+          ) ||
+          field.visibleWhen?.field !== dependency.name ||
+          !field.visibleWhen.values.includes(field.inlineWith.value)) {
+        throw new Error(`Kentän ${field.label} sijoittelu valintavaihtoehdon viereen ei kelpaa.`);
+      }
+    }
+    if (field.satisfiesCompletion !== undefined &&
+        typeof field.satisfiesCompletion !== "boolean") {
+      throw new Error(`Kentän ${field.label} vastaustason täyttöasetus ei kelpaa.`);
     }
   });
   Object.entries(questionnaire.geometryMeasurements ?? {}).forEach(([type, measurement]) => {
@@ -773,6 +910,23 @@ function configureQuestionnaireUi() {
   document.querySelector("#respondent-step-label").textContent = questionnaire.steps.respondent;
   document.querySelector("#features-step-label").textContent = questionnaire.steps.features;
   document.querySelector("#submission-step-label").textContent = questionnaire.steps.submission;
+  networkStatusStep.hidden = !questionnaire.networkOverview;
+  networkStatusStepNumber.textContent = questionnaire.networkOverview ? "3" : "";
+  submissionStepNumber.textContent = questionnaire.networkOverview ? "4" : "3";
+  if (questionnaire.networkOverview) {
+    networkStatusStepLabel.textContent = questionnaire.steps.networkStatus;
+    document.querySelector("#network-status-title").textContent =
+      questionnaire.networkOverview.title;
+    networkStatusIntro.textContent = questionnaire.networkOverview.description;
+    document.querySelector("#cancel-network-status-button").textContent =
+      questionnaire.buttons.cancel;
+    saveNetworkStatusButton.textContent = appState.networkOverview
+      ? questionnaire.buttons.saveNetworkStatusEdit
+      : questionnaire.buttons.saveNetworkStatus;
+    renderFields(networkStatusFields, questionnaire.networkOverview.fields, "network-status");
+  } else {
+    networkStatusFields.replaceChildren();
+  }
   document.querySelector("#respondent-title").textContent = questionnaire.respondent.title;
   document.querySelector("#respondent-intro").textContent = questionnaire.respondent.description;
   document.querySelector("#feature-title").textContent = questionnaire.features.title;
@@ -823,34 +977,107 @@ function createHelpItem(text) {
 }
 
 function renderFields(container, fields, prefix) {
-  container.replaceChildren(...fields.map((field, index) => {
-    const wrapper = document.createElement("div");
-    const inputId = `${prefix}-field-${index}`;
-    const label = document.createElement("label");
-    label.htmlFor = inputId;
-    label.append(document.createTextNode(field.label));
-    if (!field.required) {
-      const optional = document.createElement("span");
-      optional.textContent = ` (${config.questionnaire.optionalLabel})`;
-      label.append(optional);
+  const fieldElements = [];
+  let currentSection = null;
+  fields.forEach((field, index) => {
+    if (field.inlineWith) {
+      return;
+    }
+    if (field.sectionTitle) {
+      currentSection = document.createElement("fieldset");
+      currentSection.className = "form-field-section";
+      const legend = document.createElement("legend");
+      legend.textContent = field.sectionTitle;
+      currentSection.append(legend);
+      fieldElements.push(currentSection);
     }
 
-    const input = createFieldInput(field, inputId);
+    const wrapper = document.createElement("div");
+    wrapper.dataset.fieldWrapper = field.name;
+    const inputId = `${prefix}-field-${index}`;
+    const input = createFieldInput(field, inputId, fields, prefix);
+    wrapper.hidden = Boolean(field.visibleWhen);
+    if (field.type !== "multiselect") {
+      const label = document.createElement("label");
+      label.htmlFor = inputId;
+      label.append(document.createTextNode(field.label));
+      if (!field.required) {
+        const optional = document.createElement("span");
+        optional.textContent = ` (${config.questionnaire.optionalLabel})`;
+        label.append(optional);
+      }
+      wrapper.append(label);
+    } else if (!field.required) {
+      const optional = document.createElement("span");
+      optional.className = "field-optional";
+      optional.textContent = ` (${config.questionnaire.optionalLabel})`;
+      input.querySelector("legend").append(optional);
+    }
     if (field.helpText) {
       const help = document.createElement("small");
       help.className = "field-help";
       help.id = `${inputId}-help`;
       help.textContent = field.helpText;
       input.setAttribute("aria-describedby", help.id);
-      wrapper.append(label, input, help);
+      wrapper.append(input, help);
     } else {
-      wrapper.append(label, input);
+      wrapper.append(input);
     }
-    return wrapper;
-  }));
+    if (currentSection) {
+      currentSection.append(wrapper);
+    } else {
+      fieldElements.push(wrapper);
+    }
+  });
+  container.replaceChildren(...fieldElements);
+  updateConditionalFields(container, fields);
 }
 
-function createFieldInput(field, inputId) {
+function createFieldInput(field, inputId, fields = [], prefix = "feature") {
+  if (field.type === "multiselect") {
+    const fieldset = document.createElement("fieldset");
+    fieldset.id = inputId;
+    fieldset.className = "multi-select-field";
+    fieldset.setAttribute("aria-required", String(field.required));
+    const legend = document.createElement("legend");
+    legend.textContent = field.label;
+    fieldset.append(legend);
+    field.options.forEach((choice, index) => {
+      const optionRow = document.createElement("div");
+      optionRow.className = "multi-select-option";
+      const label = document.createElement("label");
+      const checkbox = document.createElement("input");
+      checkbox.id = `${inputId}-${index}`;
+      checkbox.name = field.name;
+      checkbox.type = "checkbox";
+      checkbox.value = choice.value;
+      checkbox.dataset.fieldName = field.name;
+      checkbox.dataset.fieldType = field.type;
+      const choiceLabel = document.createElement("span");
+      choiceLabel.textContent = choice.label;
+      label.append(checkbox, choiceLabel);
+      optionRow.append(label);
+      fields.filter((candidate) =>
+        candidate.inlineWith?.field === field.name &&
+        String(candidate.inlineWith.value) === String(choice.value)
+      ).forEach((inlineField) => {
+        const inlineWrapper = document.createElement("div");
+        inlineWrapper.className = "multi-select-inline-field";
+        inlineWrapper.dataset.fieldWrapper = inlineField.name;
+        inlineWrapper.hidden = Boolean(inlineField.visibleWhen);
+        const inlineId = `${prefix}-field-${fields.indexOf(inlineField)}`;
+        const inlineInput = createFieldInput(inlineField, inlineId);
+        const inlineLabel = document.createElement("label");
+        inlineLabel.htmlFor = inlineId;
+        inlineLabel.textContent = inlineField.label;
+        inlineWrapper.append(inlineLabel, inlineInput);
+        optionRow.append(inlineWrapper);
+      });
+      fieldset.append(optionRow);
+    });
+    return fieldset;
+  }
+
   const input = field.type === "select"
     ? document.createElement("select")
     : field.type === "textarea"
@@ -886,12 +1113,45 @@ function createFieldInput(field, inputId) {
       const option = document.createElement("option");
       option.value = choice.value;
       option.textContent = choice.label;
+      option.defaultSelected = String(choice.value) === String(field.defaultValue);
       input.append(option);
     });
   } else if (field.type !== "textarea") {
     input.type = field.type;
   }
   return input;
+}
+
+function getFieldControls(container, field) {
+  const controls = [...container.querySelectorAll("[data-field-name]")]
+    .filter((control) => control.dataset.fieldName === field.name);
+  return controls.length ? controls : [container];
+}
+
+function updateConditionalFields(container, fields) {
+  fields.forEach((field) => {
+    if (!field.visibleWhen) {
+      return;
+    }
+    const dependency = fields.find((candidate) =>
+      candidate.name === field.visibleWhen.field
+    );
+    const dependencyValues = String(getFieldValue(container, dependency) ?? "")
+      .split(",")
+      .filter(Boolean);
+    const visible = field.visibleWhen.values.some((value) =>
+      dependencyValues.includes(String(value))
+    );
+    const wrapper = [...container.querySelectorAll("[data-field-wrapper]")]
+      .find((candidate) => candidate.dataset.fieldWrapper === field.name);
+    if (!visible) {
+      setFieldInputValue(container, field, "");
+    }
+    wrapper.hidden = !visible;
+    getFieldControls(container, field).forEach((control) => {
+      control.disabled = !visible;
+    });
+  });
 }
 
 function getMeasurementConfig() {
@@ -914,6 +1174,21 @@ function activateFeatureStep() {
 }
 
 function activateSubmissionStep() {
+  if (appState.features.length === 0 || !appState.respondent ||
+      (config.questionnaire.networkOverview && !appState.networkOverview)) {
+    lockSubmissionStep();
+    return;
+  }
+  if (config.questionnaire.networkOverview) {
+    networkStatusStep.classList.remove(
+      "workflow-step-item--pending",
+      "workflow-step-item--ready",
+      "workflow-step-item--active"
+    );
+    networkStatusStep.classList.add("workflow-step-item--complete");
+    networkStatusStep.removeAttribute("aria-disabled");
+    networkStatusStepButton.disabled = false;
+  }
   submissionStep.classList.remove("workflow-step-item--pending");
   submissionStep.classList.add("workflow-step-item--ready");
   submissionStep.removeAttribute("aria-disabled");
@@ -925,8 +1200,99 @@ function activateSubmissionStep() {
   submitResponseButton.textContent = config.questionnaire.submitLabel;
 }
 
+function lockSubmissionStep() {
+  submissionStep.classList.remove(
+    "workflow-step-item--ready",
+    "workflow-step-item--active"
+  );
+  submissionStep.classList.add("workflow-step-item--pending");
+  submissionStep.setAttribute("aria-disabled", "true");
+  submissionStepNote.textContent = appState.features.length === 0
+    ? text("locked")
+    : text("networkOverviewRequired");
+  submitResponseButton.hidden = true;
+  submitResponseButton.disabled = true;
+}
+
+function lockNetworkStatusStep() {
+  if (!config.questionnaire.networkOverview) {
+    return;
+  }
+  networkStatusStep.classList.remove(
+    "workflow-step-item--ready",
+    "workflow-step-item--complete",
+    "workflow-step-item--active"
+  );
+  networkStatusStep.classList.add("workflow-step-item--pending");
+  networkStatusStep.setAttribute("aria-disabled", "true");
+  networkStatusStepButton.disabled = true;
+}
+
+function activateNetworkStatusStep() {
+  if (!config.questionnaire.networkOverview) {
+    activateSubmissionStep();
+    return;
+  }
+  if (!appState.respondent) {
+    lockNetworkStatusStep();
+    lockSubmissionStep();
+    return;
+  }
+  if (appState.features.length > 0) {
+    featuresStep.classList.remove("workflow-step-item--active");
+    featuresStep.classList.add("workflow-step-item--complete");
+  }
+  networkStatusStep.classList.remove(
+    "workflow-step-item--pending",
+    "workflow-step-item--active",
+    "workflow-step-item--ready",
+    "workflow-step-item--complete"
+  );
+  networkStatusStep.classList.add(appState.networkOverview
+    ? "workflow-step-item--complete"
+    : "workflow-step-item--ready");
+  networkStatusStep.removeAttribute("aria-disabled");
+  networkStatusStepButton.disabled = false;
+  if (appState.networkOverview) {
+    activateSubmissionStep();
+  } else {
+    lockSubmissionStep();
+  }
+}
+
+function openNetworkStatusDialog() {
+  if (!config.questionnaire.networkOverview || !appState.respondent ||
+      appState.submissionComplete || appState.submissionInProgress ||
+      activeDraft || activeGeometryEdit) {
+    return;
+  }
+  config.questionnaire.networkOverview.fields.forEach((field) => {
+    setFieldInputValue(networkStatusForm, field, appState.networkOverview?.[field.name]);
+  });
+  if (appState.features.length > 0) {
+    featuresStep.classList.remove("workflow-step-item--active");
+    featuresStep.classList.add("workflow-step-item--complete");
+  }
+  networkStatusStep.classList.remove(
+    "workflow-step-item--ready",
+    "workflow-step-item--complete"
+  );
+  networkStatusStep.classList.add("workflow-step-item--active");
+  networkStatusStepButton.disabled = true;
+  saveNetworkStatusButton.textContent = appState.networkOverview
+    ? config.questionnaire.buttons.saveNetworkStatusEdit
+    : config.questionnaire.buttons.saveNetworkStatus;
+  updateNetworkStatusSubmitState();
+  networkStatusDialog.showModal();
+}
+
 function completeWorkflow() {
-  [respondentStep, featuresStep, submissionStep].forEach((step) => {
+  const steps = [respondentStep, featuresStep];
+  if (config.questionnaire.networkOverview) {
+    steps.push(networkStatusStep);
+  }
+  steps.push(submissionStep);
+  steps.forEach((step) => {
     step.classList.remove(
       "workflow-step-item--active",
       "workflow-step-item--pending",
@@ -939,6 +1305,12 @@ function completeWorkflow() {
   completedRespondentStep.className = "workflow-step";
   completedRespondentStep.append(...respondentStepButton.childNodes);
   respondentStepButton.replaceWith(completedRespondentStep);
+  if (config.questionnaire.networkOverview) {
+    const completedNetworkStatusStep = document.createElement("span");
+    completedNetworkStatusStep.className = "workflow-step";
+    completedNetworkStatusStep.append(...networkStatusStepButton.childNodes);
+    networkStatusStepButton.replaceWith(completedNetworkStatusStep);
+  }
   submissionStepNote.textContent = text("ready");
 }
 
@@ -965,12 +1337,15 @@ function deleteFeature(featureId) {
   renderFeaturesTable();
 
   if (appState.features.length === 0) {
-    submissionStep.classList.remove("workflow-step-item--ready");
-    submissionStep.classList.add("workflow-step-item--pending");
-    submissionStep.setAttribute("aria-disabled", "true");
-    submissionStepNote.textContent = text("locked");
-    submitResponseButton.hidden = true;
-    submitResponseButton.disabled = true;
+    featuresStep.classList.remove("workflow-step-item--complete");
+    featuresStep.classList.add("workflow-step-item--active");
+    if (config.questionnaire.networkOverview) {
+      activateNetworkStatusStep();
+    } else {
+      lockSubmissionStep();
+    }
+  } else if (config.questionnaire.networkOverview) {
+    activateNetworkStatusStep();
   } else {
     activateSubmissionStep();
   }
@@ -1079,9 +1454,12 @@ function startFieldEditing(button) {
   const field = config.questionnaire.features.fields.find((item) => item.name === fieldName);
   const cell = button.closest("td");
   const editor = createFieldInput(field, `edit-${feature.id}-${field.name}`);
-  editor.className = `editable-cell-editor${field.type === "textarea" ? " editable-cell-editor--multiline" : ""}`;
+  editor.classList.add("editable-cell-editor");
+  if (field.type === "textarea") {
+    editor.classList.add("editable-cell-editor--multiline");
+  }
   editor.setAttribute("aria-label", field.label);
-  editor.value = fieldInputValue(feature.attributes[field.name], field);
+  setFieldInputValue(editor, field, feature.attributes[field.name]);
 
   const saveButton = createEditIconButton(
     "✓",
@@ -1122,21 +1500,20 @@ function saveFieldEditing(button) {
   const feature = appState.features.find((item) => item.id === featureId);
   const cell = button.closest("td");
   const editor = cell.querySelector(".editable-cell-editor");
-  if (!editor.checkValidity()) {
-    editor.reportValidity();
+  if (!fieldIsComplete(editor, field)) {
+    const controls = getFieldControls(editor, field);
+    const invalidControl = controls.find((control) => !control.checkValidity());
+    if (invalidControl) {
+      invalidControl.reportValidity();
+    } else if (field.type === "multiselect" && field.required) {
+      controls[0].setCustomValidity(`${field.label} ${config.questionnaire.requiredFieldMessage}`);
+      controls[0].reportValidity();
+      controls[0].setCustomValidity("");
+    }
     return;
   }
 
   const value = getFieldValue(editor, field);
-  editor.setCustomValidity(
-    field.required && !editor.value.trim()
-      ? `${field.label} ${config.questionnaire.requiredFieldMessage}`
-      : ""
-  );
-  if (!editor.checkValidity()) {
-    editor.reportValidity();
-    return;
-  }
   feature.attributes[field.name] = value;
   const graphic = graphicsLayer.graphics.find((candidate) =>
     candidate.attributes?.[config.questionnaire.systemFields.localId] === featureId
@@ -1154,6 +1531,11 @@ function formatFieldValue(value, field) {
   }
   if (field.type === "select") {
     return field.options.find((option) => String(option.value) === String(value))?.label ?? value;
+  }
+  if (field.type === "multiselect") {
+    return String(value).split(",").filter(Boolean).map((selectedValue) =>
+      field.options.find((option) => String(option.value) === selectedValue)?.label ?? selectedValue
+    ).join(", ");
   }
   if (field.type === "date" && Number.isFinite(value)) {
     return new Date(value).toLocaleDateString(currentLanguage === "sv" ? "sv-SE" : "fi-FI");
@@ -1279,6 +1661,10 @@ async function submitResponse() {
     setTranslatedStatus("noSubmittableFeatures", {}, true);
     return;
   }
+  if (config.questionnaire.networkOverview && !appState.networkOverview) {
+    setTranslatedStatus("networkOverviewRequired", {}, true);
+    return;
+  }
 
   appState.submissionInProgress = true;
   submitResponseButton.disabled = true;
@@ -1300,6 +1686,9 @@ async function submitResponse() {
         .forEach((field) => {
           attributes[field.name] = feature.attributes[field.name];
         });
+      config.questionnaire.networkOverview?.fields.forEach((field) => {
+        attributes[field.name] = appState.networkOverview[field.name];
+      });
       attributes[config.questionnaire.systemFields.responseId] = appState.responseId;
       return new Graphic({ geometry: feature.geometry, attributes });
     });
@@ -1353,6 +1742,7 @@ async function submitResponse() {
       submitResponseButton.hidden = true;
       createFeatureButton.disabled = true;
       respondentStepButton.disabled = true;
+      networkStatusStepButton.disabled = true;
       setTranslatedStatus("submissionUncertainDetails", {
         confirmed: successfulAddCount == null
           ? ""
@@ -1373,15 +1763,51 @@ async function submitResponse() {
 }
 
 function formIsComplete(form) {
-  return [...form.querySelectorAll("[data-field-name]")].every((input) => {
-    const requiredValuePresent = !input.required ||
-      (input.type === "number" ? input.value !== "" : input.value.trim().length > 0);
-    return requiredValuePresent && input.checkValidity();
-  });
+  const fields = form === respondentForm
+    ? config.questionnaire.respondent.fields
+    : form === featureForm
+      ? config.questionnaire.features.fields
+      : config.questionnaire.networkOverview?.fields ?? [];
+  const fieldsAreValid = fields.every((field) => fieldIsComplete(form, field));
+  if (form !== networkStatusForm) {
+    return fieldsAreValid;
+  }
+  const hasCompletionOption = fields.some((field) =>
+    field.satisfiesCompletion &&
+    String(getFieldValue(form, field) ?? "").trim().length > 0
+  );
+  const hasTextAnswer = fields.some((field) =>
+    ["text", "textarea"].includes(field.type) &&
+    String(getFieldValue(form, field) ?? "").trim().length > 0
+  );
+  return fieldsAreValid && (hasCompletionOption || hasTextAnswer);
+}
+
+function fieldIsComplete(container, field) {
+  const controls = getFieldControls(container, field);
+  if (controls.every((control) => control.disabled)) {
+    return true;
+  }
+  const valuePresent = field.type === "multiselect"
+    ? controls.some((control) => control.checked)
+    : field.type === "number"
+      ? controls[0].value !== ""
+      : controls[0].value.trim().length > 0;
+  return (!field.required || valuePresent) &&
+    controls.every((control) => control.checkValidity());
 }
 
 function getFieldValue(input, field) {
-  const value = input.value.trim();
+  const controls = getFieldControls(input, field);
+  if (controls.every((control) => control.disabled)) {
+    return "";
+  }
+  if (field.type === "multiselect") {
+    return controls.filter((control) => control.checked)
+      .map((control) => control.value)
+      .join(",");
+  }
+  const value = controls[0].value.trim();
   if (!value) {
     return field.type === "number" ? null : "";
   }
@@ -1405,7 +1831,22 @@ function fieldInputValue(value, field) {
   if (field.type === "date" && Number.isFinite(value)) {
     return new Date(value).toISOString().slice(0, 10);
   }
+  if (field.type === "multiselect") {
+    return String(value ?? "").split(",").filter(Boolean);
+  }
   return value ?? "";
+}
+
+function setFieldInputValue(container, field, value) {
+  const controls = getFieldControls(container, field);
+  if (field.type === "multiselect") {
+    const selectedValues = fieldInputValue(value, field);
+    controls.forEach((control) => {
+      control.checked = selectedValues.includes(control.value);
+    });
+    return;
+  }
+  controls[0].value = fieldInputValue(value, field);
 }
 
 function updateRespondentSubmitState() {
@@ -1415,8 +1856,7 @@ function updateRespondentSubmitState() {
 function openRespondentDialog() {
   const isEditing = appState.respondent !== null;
   config.questionnaire.respondent.fields.forEach((field) => {
-    respondentForm.elements.namedItem(field.name).value =
-      fieldInputValue(appState.respondent?.[field.name], field);
+    setFieldInputValue(respondentForm, field, appState.respondent?.[field.name]);
   });
   respondentIntro.textContent = isEditing
     ? config.questionnaire.respondent.editingDescription
@@ -1430,6 +1870,25 @@ function openRespondentDialog() {
 
 function updateFeatureSubmitState() {
   saveFeatureButton.disabled = !formIsComplete(featureForm);
+}
+
+function updateNetworkStatusSubmitState() {
+  saveNetworkStatusButton.disabled = !config.questionnaire.networkOverview ||
+    !formIsComplete(networkStatusForm);
+}
+
+function cancelNetworkStatusDialog() {
+  networkStatusDialog.close();
+  networkStatusForm.reset();
+  networkStatusStep.classList.remove("workflow-step-item--active");
+  if (appState.networkOverview) {
+    activateNetworkStatusStep();
+  } else {
+    networkStatusStep.classList.add("workflow-step-item--ready");
+    networkStatusStepButton.disabled = false;
+    lockSubmissionStep();
+  }
+  setTranslatedStatus("networkOverviewCanceled");
 }
 
 function createUuid() {
@@ -1496,6 +1955,7 @@ function handleSketchEvent(event) {
 
   activeDraft = graphic;
   featureForm.reset();
+  updateConditionalFields(featureForm, config.questionnaire.features.fields);
   updateFeatureSubmitState();
   featureDialog.showModal();
 }
@@ -1570,11 +2030,13 @@ createFeatureButton.addEventListener("click", () => {
 });
 
 respondentStepButton.addEventListener("click", openRespondentDialog);
+networkStatusStepButton.addEventListener("click", openNetworkStatusDialog);
 submitResponseButton.addEventListener("click", submitResponse);
 
 cancelDrawingButton.addEventListener("click", () => sketchViewModel.cancel());
 
 respondentForm.addEventListener("input", updateRespondentSubmitState);
+respondentForm.addEventListener("change", updateRespondentSubmitState);
 respondentForm.addEventListener("submit", (event) => {
   event.preventDefault();
   updateRespondentSubmitState();
@@ -1589,13 +2051,12 @@ respondentForm.addEventListener("submit", (event) => {
     const respondent = Object.fromEntries(
       config.questionnaire.respondent.fields.map((field) => [
         field.name,
-        getFieldValue(respondentForm.elements.namedItem(field.name), field)
+        getFieldValue(respondentForm, field)
       ])
     );
     appState.respondent = respondent;
     if (!isEditing) {
       appState.responseId = responseId;
-      activateFeatureStep();
     } else {
       appState.features.forEach((feature) => {
         Object.assign(feature.attributes, respondent);
@@ -1618,7 +2079,10 @@ respondentForm.addEventListener("submit", (event) => {
       setTranslatedStatus("respondentUpdated");
     } else {
       activateFeatureStep();
-      setTranslatedStatus("respondentSaved");
+      activateNetworkStatusStep();
+      setTranslatedStatus("respondentSaved", {
+        featureAction: config.questionnaire.featureActionLabel
+      });
     }
   } catch (error) {
     setStatus(error.message, true);
@@ -1636,8 +2100,41 @@ respondentDialog.addEventListener("cancel", () => {
   setTranslatedStatus("respondentInputCanceled");
 });
 
-featureForm.addEventListener("input", updateFeatureSubmitState);
-featureForm.addEventListener("change", updateFeatureSubmitState);
+networkStatusForm.addEventListener("input", updateNetworkStatusSubmitState);
+networkStatusForm.addEventListener("change", updateNetworkStatusSubmitState);
+networkStatusForm.addEventListener("submit", (event) => {
+  event.preventDefault();
+  updateNetworkStatusSubmitState();
+  if (saveNetworkStatusButton.disabled) {
+    return;
+  }
+
+  appState.networkOverview = Object.fromEntries(
+    config.questionnaire.networkOverview.fields.map((field) => [
+      field.name,
+      getFieldValue(networkStatusForm, field)
+    ])
+  );
+  networkStatusDialog.close();
+  activateNetworkStatusStep();
+  setTranslatedStatus("networkOverviewSaved");
+});
+
+document.querySelector("#cancel-network-status-button")
+  .addEventListener("click", cancelNetworkStatusDialog);
+networkStatusDialog.addEventListener("cancel", (event) => {
+  event.preventDefault();
+  cancelNetworkStatusDialog();
+});
+
+featureForm.addEventListener("input", () => {
+  updateConditionalFields(featureForm, config.questionnaire.features.fields);
+  updateFeatureSubmitState();
+});
+featureForm.addEventListener("change", () => {
+  updateConditionalFields(featureForm, config.questionnaire.features.fields);
+  updateFeatureSubmitState();
+});
 featureForm.addEventListener("submit", async (event) => {
   event.preventDefault();
   updateFeatureSubmitState();
@@ -1651,7 +2148,7 @@ featureForm.addEventListener("submit", async (event) => {
     const featureValues = Object.fromEntries(
       config.questionnaire.features.fields.map((field) => [
         field.name,
-        getFieldValue(featureForm.elements.namedItem(field.name), field)
+        getFieldValue(featureForm, field)
       ])
     );
     const attributes = {
@@ -1668,7 +2165,11 @@ featureForm.addEventListener("submit", async (event) => {
       measurement,
       attributes
     });
-    activateSubmissionStep();
+    if (config.questionnaire.networkOverview) {
+      activateNetworkStatusStep();
+    } else {
+      activateSubmissionStep();
+    }
     if (appState.features.length === 1) {
       viewFeaturesButton.hidden = false;
     }
