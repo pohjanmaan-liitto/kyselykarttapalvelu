@@ -1757,8 +1757,8 @@ saveGeometryEditButton.addEventListener("click", () => {
 
 cancelGeometryEditButton.addEventListener("click", () => {
   if (activeGeometryEdit) {
-    sketchViewModel.cancel();
     finishGeometryEditing(false);
+    sketchViewModel.cancel();
     setTranslatedStatus("geometryEditCanceled");
   }
 });
