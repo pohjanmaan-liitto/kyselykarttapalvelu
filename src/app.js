@@ -1,7 +1,10 @@
+import { localeText, questionnaireTranslations } from "./translations.js?v=5";
+
 const statusElement = document.querySelector("#app-status");
 const createFeatureButton = document.querySelector("#create-feature-button");
 const viewFeaturesButton = document.querySelector("#view-features-button");
 const digitizingHelpButton = document.querySelector("#digitizing-help-button");
+const digitizingSettingsButton = document.querySelector("#digitizing-settings-button");
 const geometryEditHelpButton = document.querySelector("#geometry-edit-help-button");
 const respondentStepButton = document.querySelector("#respondent-step-button");
 const respondentStep = document.querySelector("#respondent-step");
@@ -27,10 +30,17 @@ const featuresTableBody = document.querySelector("#features-table-body");
 const featuresTableCount = document.querySelector("#features-table-count");
 const featuresTableHeaderRow = document.querySelector("#features-table-header-row");
 const digitizingHelpDialog = document.querySelector("#digitizing-help-dialog");
+const digitizingSettingsDialog = document.querySelector("#digitizing-settings-dialog");
+const snappingEnabledCheckbox = document.querySelector("#snapping-enabled");
+const snappingEnabledLabel = document.querySelector("#snapping-enabled-label");
+const snappingSourceOptions = document.querySelector("#snapping-source-options");
+const snappingSourceList = document.querySelector(".snapping-source-list");
 const geometryEditHelpDialog = document.querySelector("#geometry-edit-help-dialog");
 const thankYouDialog = document.querySelector("#thank-you-dialog");
 const mapLayerPanel = document.querySelector(".map-layer-panel");
 const mapLayerOptions = document.querySelector("#map-layer-options");
+const languageSwitcher = document.querySelector("#language-switcher");
+const appHeader = document.querySelector(".app-header");
 
 const appState = {
   respondent: null,
@@ -38,6 +48,12 @@ const appState = {
   features: [],
   submissionInProgress: false,
   submissionComplete: false
+};
+
+const snappingSettings = {
+  enabled: false,
+  responseLayerEnabled: false,
+  distance: 5
 };
 
 let view;
@@ -52,6 +68,175 @@ let Graphic;
 let featureLayerUrl;
 let activeGeometryEdit;
 let config;
+let baseConfig;
+let currentLanguage = "fi";
+let backgroundLayerStates = [];
+let activeStatus = { key: "loadingMap", values: {}, isError: false };
+
+function text(key, values = {}) {
+  const template = localeText[currentLanguage][key];
+  if (typeof template !== "string") {
+    throw new Error(`Käyttöliittymästä puuttuu käännös: ${currentLanguage}.${key}`);
+  }
+  return template.replace(/\{(\w+)\}/g, (match, name) => {
+    if (!Object.prototype.hasOwnProperty.call(values, name)) {
+      throw new Error(`Käännöksen "${currentLanguage}.${key}" arvo "${name}" puuttuu.`);
+    }
+    return String(values[name]);
+  });
+}
+
+function renderActiveStatus() {
+  statusElement.textContent = activeStatus.key
+    ? text(activeStatus.key, activeStatus.values)
+    : activeStatus.message;
+  statusElement.classList.toggle("app-status--error", activeStatus.isError);
+}
+
+function setTranslatedStatus(key, values = {}, isError = false) {
+  activeStatus = { key, values, isError };
+  renderActiveStatus();
+}
+
+function setStatus(message, isError = false) {
+  activeStatus = { message, isError };
+  renderActiveStatus();
+}
+
+function mergeLocalizedValues(base, override) {
+  if (Array.isArray(override)) {
+    return override.map((value, index) =>
+      mergeLocalizedValues(Array.isArray(base) ? base[index] : undefined, value)
+    );
+  }
+  if (override && typeof override === "object") {
+    const result = base && typeof base === "object" && !Array.isArray(base)
+      ? { ...base }
+      : {};
+    Object.entries(override).forEach(([key, value]) => {
+      result[key] = mergeLocalizedValues(result[key], value);
+    });
+    return result;
+  }
+  return override === undefined ? base : override;
+}
+
+function applyStaticTranslations() {
+  document.querySelectorAll("[data-i18n]").forEach((element) => {
+    element.textContent = text(element.dataset.i18n);
+  });
+  document.querySelectorAll("[data-i18n-aria-label]").forEach((element) => {
+    element.setAttribute("aria-label", text(element.dataset.i18nAriaLabel));
+  });
+  document.querySelectorAll("[data-i18n-content]").forEach((element) => {
+    element.setAttribute("content", text(element.dataset.i18nContent));
+  });
+}
+
+function getFormValues(form) {
+  return Object.fromEntries(
+    [...form.querySelectorAll("[data-field-name]")].map((input) => [
+      input.dataset.fieldName,
+      input.value
+    ])
+  );
+}
+
+function restoreFormValues(form, values) {
+  form.querySelectorAll("[data-field-name]").forEach((input) => {
+    if (Object.prototype.hasOwnProperty.call(values, input.dataset.fieldName)) {
+      input.value = values[input.dataset.fieldName];
+    }
+  });
+}
+
+function setLanguage(language) {
+  if (!Object.prototype.hasOwnProperty.call(localeText, language)) {
+    throw new Error(`Kieltä "${language}" ei tueta.`);
+  }
+  const previousLanguage = currentLanguage;
+  const previousSubmitText = submitResponseButton.textContent;
+  const respondentValues = getFormValues(respondentForm);
+  const featureValues = getFormValues(featureForm);
+  const activeEditor = featuresTableBody.querySelector(".editable-cell-editor");
+  const activeEditorState = activeEditor
+    ? {
+        featureId: activeEditor.closest("td").dataset.featureId,
+        fieldName: activeEditor.closest("td").dataset.field,
+        value: activeEditor.value
+      }
+    : null;
+
+  currentLanguage = language;
+  document.documentElement.lang = language;
+  languageSwitcher.querySelectorAll("[data-language]").forEach((button) => {
+    button.setAttribute("aria-pressed", String(button.dataset.language === language));
+  });
+  applyStaticTranslations();
+  renderActiveStatus();
+
+  if (!baseConfig) {
+    return;
+  }
+  if (language === "sv" &&
+      !Object.prototype.hasOwnProperty.call(questionnaireTranslations.sv, baseConfig.id)) {
+    throw new Error(`Ruotsinkielistä kyselyä "${baseConfig.id}" ei ole määritetty.`);
+  }
+
+  const override = questionnaireTranslations[language]?.[baseConfig.id] ?? {};
+  config = mergeLocalizedValues(baseConfig, override);
+  document.querySelector("#app-title").textContent = config.appTitle;
+  document.title = config.appTitle;
+  if (graphicsLayer) {
+    graphicsLayer.title = text("responseFeaturesLayer");
+  }
+  configureQuestionnaireUi();
+  restoreFormValues(respondentForm, respondentValues);
+  restoreFormValues(featureForm, featureValues);
+  updateRespondentSubmitState();
+  updateFeatureSubmitState();
+  updateBackgroundLayerLanguage();
+  renderFeaturesTable();
+
+  if (activeEditorState) {
+    const editButton = [...featuresTableBody.querySelectorAll('button[data-action="edit-field"]')]
+      .find((button) =>
+        button.dataset.featureId === activeEditorState.featureId &&
+        button.dataset.field === activeEditorState.fieldName
+      );
+    if (editButton) {
+      startFieldEditing(editButton);
+      const editor = featuresTableBody.querySelector(".editable-cell-editor");
+      if (editor) {
+        editor.value = activeEditorState.value;
+      }
+    }
+  }
+
+  if (respondentDialog.open) {
+    const isEditing = appState.respondent !== null;
+    respondentIntro.textContent = isEditing
+      ? config.questionnaire.respondent.editingDescription
+      : config.questionnaire.respondent.description;
+    respondentSubmitButton.textContent = isEditing
+      ? config.questionnaire.buttons.saveRespondentEdit
+      : config.questionnaire.buttons.saveRespondent;
+  }
+  if (submissionStep.classList.contains("workflow-step-item--pending")) {
+    submissionStepNote.textContent = text("locked");
+  } else if (appState.submissionComplete) {
+    submissionStepNote.textContent = text("ready");
+  } else {
+    submissionStepNote.textContent = text("featuresReadyForSubmission", {
+      count: formatFeatureCount(appState.features.length)
+    });
+  }
+  if (appState.submissionInProgress) {
+    submitResponseButton.textContent = text("sending");
+  } else if (localeText[previousLanguage].retrySubmission === previousSubmitText) {
+    submitResponseButton.textContent = text("retrySubmission");
+  }
+}
 
 async function loadQuestionnaireConfig() {
   const questionnaireIds = new URLSearchParams(window.location.search).getAll("id");
@@ -93,15 +278,15 @@ function validateQuestionnaireId(config, questionnaireId) {
 }
 
 async function startApp() {
-  config = await loadQuestionnaireConfig();
-  validateConfig(config);
-  configureQuestionnaireUi();
-  document.querySelector("#app-title").textContent = config.appTitle;
-  document.title = config.appTitle;
+  baseConfig = await loadQuestionnaireConfig();
+  validateConfig(baseConfig);
+  languageSwitcher.hidden = baseConfig.id !== "demo-kysely";
+  appHeader.classList.toggle("app-header--language-disabled", languageSwitcher.hidden);
+  setLanguage(currentLanguage);
   if (!config.active) {
     document.querySelector(".workflow").hidden = true;
     document.querySelector(".map-container").hidden = true;
-    setStatus("Tämä kysely on suljettu, eikä siihen voi lähettää vastauksia.");
+    setTranslatedStatus("questionnaireClosed");
     return;
   }
 
@@ -148,7 +333,7 @@ async function startApp() {
 
   configureBackgroundLayers(map, GeoJSONLayer, FeatureLayer);
 
-  graphicsLayer = new GraphicsLayer({ title: "Vastauksen aluekohteet" });
+  graphicsLayer = new GraphicsLayer({ title: text("responseFeaturesLayer") });
   map.add(graphicsLayer);
 
   view = new MapView({
@@ -185,15 +370,24 @@ async function startApp() {
   }
   sketchViewModel = new SketchViewModel({
     view,
-    layer: graphicsLayer
+    layer: graphicsLayer,
+    snappingOptions: {
+      enabled: snappingSettings.enabled,
+      featureEnabled: true,
+      selfEnabled: false,
+      distance: snappingSettings.distance,
+      featureSources: [{ layer: graphicsLayer, enabled: true }]
+    }
   });
   sketchViewModel.on("create", handleSketchEvent);
   sketchViewModel.on("update", handleGeometryUpdateEvent);
+  renderSnappingSourceOptions();
   respondentStepButton.disabled = false;
-  statusElement.textContent = "Kartta valmis. Täytä vastaajan tiedot.";
+  setTranslatedStatus("mapReady");
 }
 
 function configureBackgroundLayers(map, GeoJSONLayer, FeatureLayer) {
+  backgroundLayerStates = [];
   const layerConfigs = config.map.backgroundLayers ?? [];
   const enabledLayers = layerConfigs.filter((layer) => layer.enabled);
   if (!enabledLayers.length) {
@@ -215,31 +409,26 @@ function configureBackgroundLayers(map, GeoJSONLayer, FeatureLayer) {
     const status = document.createElement("p");
     status.className = "map-layer-status";
     status.setAttribute("role", "status");
-    status.textContent = "Ei ladattu. Valitse taso ladataksesi aineiston.";
 
     const attribution = document.createElement("p");
     attribution.className = "map-layer-attribution";
-    const attributionParts = [
-      `${layerConfig.source}. ${layerConfig.license}`,
-      layerConfig.dataDate ? `Aineisto ${layerConfig.dataDate}.` : "",
-      layerConfig.transformation ?? ""
-    ].filter(Boolean);
-    attribution.append(document.createTextNode(`${attributionParts.join(" ")} `));
-    if (layerConfig.licenseUrl) {
-      const licenseUrl = new URL(layerConfig.licenseUrl, document.baseURI);
-      if (!["http:", "https:"].includes(licenseUrl.protocol)) {
-        throw new Error("Lisenssitiedon linkin pitää käyttää HTTP- tai HTTPS-yhteyttä.");
-      }
-      const link = document.createElement("a");
-      link.href = licenseUrl.href;
-      link.target = "_blank";
-      link.rel = "noopener noreferrer";
-      link.textContent = "Lisätiedot";
-      attribution.append(link);
-    }
-
     row.append(label, status, attribution);
     mapLayerOptions.append(row);
+    const layerState = {
+      id: layerConfig.id,
+      layer: null,
+      toggle,
+      label,
+      status,
+      attribution,
+      snappingEnabled: false,
+      statusKey: "layerNotLoaded",
+      errorMessage: "",
+      loadPromise: null
+    };
+    backgroundLayerStates.push(layerState);
+    renderLayerAttribution(layerState, layerConfig);
+    updateBackgroundLayerStatus(layerState);
 
     const Layer = layerConfig.type === "feature" ? FeatureLayer : GeoJSONLayer;
     const layerOptions = {
@@ -253,8 +442,7 @@ function configureBackgroundLayers(map, GeoJSONLayer, FeatureLayer) {
     }
     const layer = new Layer(layerOptions);
     map.add(layer);
-
-    const layerState = { layer, toggle, status, loadPromise: null };
+    layerState.layer = layer;
     toggle.addEventListener("change", () => {
       void setBackgroundLayerVisibility(layerState);
     });
@@ -262,6 +450,57 @@ function configureBackgroundLayers(map, GeoJSONLayer, FeatureLayer) {
       void setBackgroundLayerVisibility(layerState);
     }
   }
+}
+
+function updateBackgroundLayerLanguage() {
+  backgroundLayerStates.forEach((layerState) => {
+    const layerConfig = config.map.backgroundLayers.find((item) => item.id === layerState.id);
+    if (!layerConfig) {
+      return;
+    }
+    layerState.label.replaceChildren(
+      layerState.toggle,
+      document.createTextNode(layerConfig.title)
+    );
+    layerState.layer.title = layerConfig.title;
+    renderLayerAttribution(layerState, layerConfig);
+    updateBackgroundLayerStatus(layerState);
+  });
+  renderSnappingSourceOptions();
+}
+
+function renderLayerAttribution(layerState, layerConfig) {
+  const attributionParts = [
+    `${layerConfig.source}. ${layerConfig.license}`,
+    layerConfig.dataDate ? text("layerDataDate", { date: layerConfig.dataDate }) : "",
+    layerConfig.transformation ?? ""
+  ].filter(Boolean);
+  layerState.attribution.replaceChildren(
+    document.createTextNode(`${attributionParts.join(" ")} `)
+  );
+  if (layerConfig.licenseUrl) {
+    const licenseUrl = new URL(layerConfig.licenseUrl, document.baseURI);
+    if (!["http:", "https:"].includes(licenseUrl.protocol)) {
+      throw new Error("Lisenssitiedon linkin pitää käyttää HTTP- tai HTTPS-yhteyttä.");
+    }
+    const link = document.createElement("a");
+    link.href = licenseUrl.href;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    link.textContent = text("moreInformation");
+    layerState.attribution.append(link);
+  }
+}
+
+function updateBackgroundLayerStatus(layerState) {
+  const values = layerState.statusKey === "layerLoadFailed"
+    ? { error: layerState.errorMessage }
+    : {};
+  layerState.status.textContent = text(layerState.statusKey, values);
+  layerState.status.classList.toggle(
+    "map-layer-status--error",
+    layerState.statusKey === "layerLoadFailed"
+  );
 }
 
 function createBackgroundRenderer(layerConfig) {
@@ -290,16 +529,17 @@ function createBackgroundRenderer(layerConfig) {
 }
 
 async function setBackgroundLayerVisibility(layerState) {
-  const { layer, toggle, status } = layerState;
+  const { layer, toggle } = layerState;
   if (!toggle.checked) {
     layer.visible = false;
+    renderSnappingSourceOptions();
     return;
   }
 
   if (!layerState.loadPromise) {
     toggle.disabled = true;
-    status.classList.remove("map-layer-status--error");
-    status.textContent = "Ladataan aineistoa...";
+    layerState.statusKey = "layerLoading";
+    updateBackgroundLayerStatus(layerState);
     layerState.loadPromise = layer.load();
   }
 
@@ -319,16 +559,86 @@ async function setBackgroundLayerVisibility(layerState) {
       };
     }
     layer.visible = toggle.checked;
-    status.textContent = "Aineisto ladattu.";
+    layerState.statusKey = "layerLoaded";
+    updateBackgroundLayerStatus(layerState);
   } catch (error) {
     layer.visible = false;
     toggle.checked = false;
     toggle.disabled = true;
-    status.textContent = `Aineiston lataus epäonnistui: ${error.message}`;
-    status.classList.add("map-layer-status--error");
+    layerState.statusKey = "layerLoadFailed";
+    layerState.errorMessage = error.message;
+    updateBackgroundLayerStatus(layerState);
+    renderSnappingSourceOptions();
     return;
   }
   toggle.disabled = false;
+  renderSnappingSourceOptions();
+}
+
+function renderSnappingSourceOptions() {
+  const responseLayerLabel = document.createElement("label");
+  responseLayerLabel.className = "snapping-source-option";
+  const responseLayerCheckbox = document.createElement("input");
+  responseLayerCheckbox.type = "checkbox";
+  responseLayerCheckbox.checked = snappingSettings.responseLayerEnabled;
+  responseLayerCheckbox.addEventListener("change", () => {
+    snappingSettings.responseLayerEnabled = responseLayerCheckbox.checked;
+    applySnappingOptions();
+  });
+  const responseLayerText = document.createElement("span");
+  responseLayerText.textContent = text("responseFeaturesLayer");
+  responseLayerLabel.append(responseLayerCheckbox, responseLayerText);
+
+  const backgroundLayerOptions = backgroundLayerStates.map((layerState) => {
+    const label = document.createElement("label");
+    label.className = "snapping-source-option";
+    const checkbox = document.createElement("input");
+    checkbox.type = "checkbox";
+    checkbox.checked = layerState.snappingEnabled;
+    checkbox.addEventListener("change", () => {
+      layerState.snappingEnabled = checkbox.checked;
+      if (checkbox.checked && !layerState.toggle.checked) {
+        layerState.toggle.checked = true;
+        void setBackgroundLayerVisibility(layerState);
+      } else {
+        applySnappingOptions();
+      }
+    });
+    const layerLabel = document.createElement("span");
+    layerLabel.textContent = layerState.layer.title;
+    label.append(checkbox, layerLabel);
+    return label;
+  });
+
+  snappingSourceOptions.replaceChildren(responseLayerLabel, ...backgroundLayerOptions);
+  snappingSourceList.disabled = !snappingSettings.enabled;
+  snappingEnabledLabel.textContent = text(
+    snappingSettings.enabled ? "disableSnappingLabel" : "enableSnappingLabel"
+  );
+  applySnappingOptions();
+}
+
+function applySnappingOptions() {
+  if (!sketchViewModel) {
+    return;
+  }
+  const snappingOptions = sketchViewModel.snappingOptions;
+  const sources = [];
+  if (snappingSettings.responseLayerEnabled) {
+    sources.push({ layer: graphicsLayer, enabled: true });
+  }
+  backgroundLayerStates.forEach((layerState) => {
+    if (layerState.snappingEnabled && layerState.toggle.checked && layerState.layer?.visible) {
+      sources.push({ layer: layerState.layer, enabled: true });
+    }
+  });
+
+  snappingOptions.enabled = snappingSettings.enabled;
+  snappingOptions.featureEnabled = true;
+  snappingOptions.selfEnabled = false;
+  snappingOptions.distance = snappingSettings.distance;
+  snappingOptions.featureSources.removeAll();
+  snappingOptions.featureSources.addMany(sources);
 }
 
 function validateConfig(config) {
@@ -600,13 +910,16 @@ function activateFeatureStep() {
   createFeatureButton.hidden = false;
   createFeatureButton.disabled = false;
   digitizingHelpButton.hidden = false;
+  digitizingSettingsButton.hidden = false;
 }
 
 function activateSubmissionStep() {
   submissionStep.classList.remove("workflow-step-item--pending");
   submissionStep.classList.add("workflow-step-item--ready");
   submissionStep.removeAttribute("aria-disabled");
-  submissionStepNote.textContent = `${formatFeatureCount(appState.features.length)} valmiina lähetykseen`;
+  submissionStepNote.textContent = text("featuresReadyForSubmission", {
+    count: formatFeatureCount(appState.features.length)
+  });
   submitResponseButton.hidden = false;
   submitResponseButton.disabled = appState.submissionInProgress || appState.submissionComplete;
   submitResponseButton.textContent = config.questionnaire.submitLabel;
@@ -626,11 +939,11 @@ function completeWorkflow() {
   completedRespondentStep.className = "workflow-step";
   completedRespondentStep.append(...respondentStepButton.childNodes);
   respondentStepButton.replaceWith(completedRespondentStep);
-  submissionStepNote.textContent = "Valmis";
+  submissionStepNote.textContent = text("ready");
 }
 
 function formatFeatureCount(count) {
-  return `${count} ${count === 1 ? "kohde" : "kohdetta"}`;
+  return text(count === 1 ? "featureSingular" : "featurePlural", { count });
 }
 
 function deleteFeature(featureId) {
@@ -643,7 +956,7 @@ function deleteFeature(featureId) {
     candidate.attributes?.[config.questionnaire.systemFields.localId] === featureId
   );
   if (featureIndex === -1 || !graphic) {
-    setStatus("Poistettavaa kohdetta ei löytynyt sovelluksen tiedoista.", true);
+    setTranslatedStatus("featureNotFoundForDeletion", {}, true);
     return;
   }
 
@@ -655,14 +968,16 @@ function deleteFeature(featureId) {
     submissionStep.classList.remove("workflow-step-item--ready");
     submissionStep.classList.add("workflow-step-item--pending");
     submissionStep.setAttribute("aria-disabled", "true");
-    submissionStepNote.textContent = "Lukittu: lisää vähintään yksi kohde";
+    submissionStepNote.textContent = text("locked");
     submitResponseButton.hidden = true;
     submitResponseButton.disabled = true;
   } else {
     activateSubmissionStep();
   }
 
-  setStatus(`Kohde poistettu. Vastauksessa on ${formatFeatureCount(appState.features.length)}.`);
+  setTranslatedStatus("featureDeleted", {
+    count: formatFeatureCount(appState.features.length)
+  });
 }
 
 function renderFeaturesTable() {
@@ -717,10 +1032,7 @@ function renderFeaturesTable() {
   }
 
   featuresTableBody.replaceChildren(...rows);
-  featuresTableCount.textContent =
-    appState.features.length === 1
-      ? "1 kohde"
-      : `${appState.features.length} kohdetta`;
+  featuresTableCount.textContent = formatFeatureCount(appState.features.length);
 }
 
 function createEditableCell(feature, field) {
@@ -755,11 +1067,11 @@ function startFieldEditing(button) {
   }
   const feature = appState.features.find((item) => item.id === button.dataset.featureId);
   if (!feature) {
-    setStatus("Muokattavaa kohdetta ei löytynyt.", true);
+    setTranslatedStatus("featureNotFound", {}, true);
     return;
   }
   if (featuresTableBody.querySelector(".editable-cell-editor")) {
-    setStatus("Tallenna tai peruuta ensin avoinna oleva kenttämuokkaus.");
+    setTranslatedStatus("finishFieldEditing");
     return;
   }
 
@@ -833,7 +1145,7 @@ function saveFieldEditing(button) {
     graphic.attributes = { ...graphic.attributes, [field.name]: value };
   }
   renderFeaturesTable();
-  setStatus(`Kentän ${field.label} muutos tallennettiin kohteelle.`);
+  setTranslatedStatus("fieldSaved", { field: field.label });
 }
 
 function formatFieldValue(value, field) {
@@ -844,7 +1156,7 @@ function formatFieldValue(value, field) {
     return field.options.find((option) => String(option.value) === String(value))?.label ?? value;
   }
   if (field.type === "date" && Number.isFinite(value)) {
-    return new Date(value).toLocaleDateString("fi-FI");
+    return new Date(value).toLocaleDateString(currentLanguage === "sv" ? "sv-SE" : "fi-FI");
   }
   return String(value);
 }
@@ -858,7 +1170,7 @@ function startGeometryEditing(featureId) {
     candidate.attributes?.[config.questionnaire.systemFields.localId] === featureId
   );
   if (!feature || !graphic) {
-    setStatus("Muokattavan kohteen geometriaa ei löytynyt.", true);
+    setTranslatedStatus("geometryNotFound", {}, true);
     return;
   }
 
@@ -874,14 +1186,14 @@ function startGeometryEditing(featureId) {
   respondentStepButton.disabled = true;
   viewFeaturesButton.disabled = true;
   cancelDrawingButton.hidden = true;
-  setStatus("Geometrian muokkaus aloitettu.");
+  setTranslatedStatus("geometryEditStarted");
   try {
     sketchViewModel.update(graphic, {
       tool: config.questionnaire.geometryType === "point" ? "transform" : "reshape"
     });
   } catch (error) {
     finishGeometryEditing(false);
-    setStatus(`Geometrian muokkausta ei voitu aloittaa. ${error.message}`, true);
+    setTranslatedStatus("geometryEditStartFailed", { error: error.message }, true);
   }
 }
 
@@ -893,21 +1205,21 @@ function handleGeometryUpdateEvent(event) {
     try {
       if (!isValidGeometry(activeGeometryEdit.graphic.geometry)) {
         finishGeometryEditing(false);
-        setStatus("Kohteen geometria ei ole kelvollinen, joten alkuperäinen geometria palautettiin.", true);
+        setTranslatedStatus("invalidGeometryRestored", {}, true);
         return;
       }
       const measurement = calculateMeasurement(activeGeometryEdit.graphic.geometry);
       activeGeometryEdit.feature.geometry = activeGeometryEdit.graphic.geometry;
       activeGeometryEdit.feature.measurement = measurement;
       finishGeometryEditing(true);
-      setStatus("Geometria tallennettu.");
+      setTranslatedStatus("geometrySaved");
     } catch (error) {
       finishGeometryEditing(false);
-      setStatus(`Geometrian tallentaminen epäonnistui. ${error.message}`, true);
+      setTranslatedStatus("geometrySaveFailed", { error: error.message }, true);
     }
   } else if (event.state === "cancel") {
     finishGeometryEditing(false);
-    setStatus("Geometrian muokkaus peruutettu.");
+    setTranslatedStatus("geometryEditCanceled");
   }
 }
 
@@ -932,7 +1244,7 @@ function formatMeasurement(value, precision) {
   if (!Number.isFinite(value)) {
     return "—";
   }
-  return new Intl.NumberFormat("fi-FI", {
+  return new Intl.NumberFormat(currentLanguage === "sv" ? "sv-SE" : "fi-FI", {
     minimumFractionDigits: precision,
     maximumFractionDigits: precision
   }).format(value);
@@ -948,33 +1260,32 @@ function calculateMeasurement(geometry) {
     : geodeticLengthOperator;
   const value = operator.execute(geometry, { unit: measurement.unit });
   if (!Number.isFinite(value)) {
-    throw new Error(`Kohteen ${measurement.label.toLowerCase()} ei voitu laskea.`);
+    throw new Error(text("measurementFailed", {
+      measurement: measurement.label.toLowerCase()
+    }));
   }
   return Math.abs(value);
 }
 
-function setStatus(message, isError = false) {
-  statusElement.textContent = message;
-  statusElement.classList.toggle("app-status--error", isError);
-}
-
 async function submitResponse() {
   if (!config?.active) {
-    setStatus("Tämä kysely on suljettu, eikä siihen voi lähettää vastauksia.", true);
+    setTranslatedStatus("questionnaireClosed", {}, true);
     return;
   }
   if (appState.submissionInProgress || appState.submissionComplete) {
     return;
   }
   if (appState.features.length === 0) {
-    setStatus("Vastauksessa ei ole lähetettäviä kohteita.", true);
+    setTranslatedStatus("noSubmittableFeatures", {}, true);
     return;
   }
 
   appState.submissionInProgress = true;
   submitResponseButton.disabled = true;
-  submitResponseButton.textContent = "Lähetetään...";
-  setStatus(`Lähetetään ${formatFeatureCount(appState.features.length)} ArcGIS Onlineen...`);
+  submitResponseButton.textContent = text("sending");
+  setTranslatedStatus("sendingFeatures", {
+    count: formatFeatureCount(appState.features.length)
+  });
 
   let applyEditsStarted = false;
   let successfulAddCount;
@@ -997,7 +1308,7 @@ async function submitResponse() {
     const result = await layer.applyEdits({ addFeatures });
     const addResults = result?.addFeatureResults;
     if (!Array.isArray(addResults) || addResults.length !== addFeatures.length) {
-      throw new Error("ArcGIS Online palautti puutteellisen tallennustuloksen.");
+      throw new Error(text("incompleteArcGISResult"));
     }
 
     const successfulResults = addResults.filter(
@@ -1011,9 +1322,10 @@ async function submitResponse() {
       const messages = failures
         .map((item) => item.error?.description || item.error?.message)
         .filter(Boolean);
-      throw new Error(
-        `${failures.length} kohteen tallennus epäonnistui.${messages.length ? ` ${messages.join(" ")}` : ""}`
-      );
+      throw new Error(text("featureSaveFailed", {
+        count: failures.length,
+        details: messages.length ? ` ${messages.join(" ")}` : ""
+      }));
     }
 
     appState.submissionComplete = true;
@@ -1021,29 +1333,39 @@ async function submitResponse() {
     createFeatureButton.hidden = true;
     viewFeaturesButton.hidden = true;
     digitizingHelpButton.hidden = true;
+    digitizingSettingsButton.hidden = true;
     geometryEditHelpButton.hidden = true;
     createFeatureButton.disabled = true;
     respondentStepButton.disabled = true;
     viewFeaturesButton.disabled = true;
     digitizingHelpButton.disabled = true;
+    digitizingSettingsButton.disabled = true;
     completeWorkflow();
-    setStatus(`${successfulAddCount}/${attemptedAddCount} kohdetta lähetetty onnistuneesti. Voit sulkea välilehden.`);
+    setTranslatedStatus("submissionComplete", {
+      successful: successfulAddCount,
+      attempted: attemptedAddCount
+    });
     thankYouDialog.showModal();
   } catch (error) {
     if (applyEditsStarted) {
       appState.submissionComplete = true;
-      submissionStepNote.textContent = "Lähetys epäonnistui tai tulos jäi epäselväksi";
+      submissionStepNote.textContent = text("submissionUncertain");
       submitResponseButton.hidden = true;
       createFeatureButton.disabled = true;
       respondentStepButton.disabled = true;
-      setStatus(
-        `Lähetys epäonnistui tai sen tulosta ei voitu varmistaa.${successfulAddCount == null ? "" : ` Vahvistetusti tallennettu ${successfulAddCount}/${attemptedAddCount} kohdetta.`} Tarkista tason tila ennen uutta lähetystä. ${error.message}`,
-        true
-      );
+      setTranslatedStatus("submissionUncertainDetails", {
+        confirmed: successfulAddCount == null
+          ? ""
+          : text("confirmedFeatures", {
+              successful: successfulAddCount,
+              attempted: attemptedAddCount
+            }),
+        error: error.message
+      }, true);
     } else {
       submitResponseButton.disabled = false;
-      submitResponseButton.textContent = "Yritä lähetystä uudelleen";
-      setStatus(`ArcGIS Online -tasoon ei saatu yhteyttä. ${error.message}`, true);
+      submitResponseButton.textContent = text("retrySubmission");
+      setTranslatedStatus("connectionFailed", { error: error.message }, true);
     }
   } finally {
     appState.submissionInProgress = false;
@@ -1072,7 +1394,7 @@ function getFieldValue(input, field) {
   if (field.type === "date") {
     const timestamp = Date.parse(value);
     if (!Number.isFinite(timestamp)) {
-      throw new Error(`Kentän ${field.label} päivämäärä ei kelpaa.`);
+      throw new Error(text("fieldDateInvalid", { field: field.label }));
     }
     return timestamp;
   }
@@ -1112,7 +1434,7 @@ function updateFeatureSubmitState() {
 
 function createUuid() {
   if (typeof crypto === "undefined" || typeof crypto.randomUUID !== "function") {
-    throw new Error("Tämä selain ei tue UUID-tunnisteiden luontia.");
+    throw new Error(text("uuidUnsupported"));
   }
   return crypto.randomUUID();
 }
@@ -1120,13 +1442,13 @@ function createUuid() {
 function startFeatureCreation() {
   createFeatureButton.disabled = true;
   cancelDrawingButton.hidden = false;
-  setStatus("Digitointi käynnissä.");
+  setTranslatedStatus("digitizingStarted");
   try {
     sketchViewModel.create(config.questionnaire.geometryType);
   } catch (error) {
     cancelDrawingButton.hidden = true;
     createFeatureButton.disabled = false;
-    setStatus(`Digitointia ei voitu aloittaa. ${error.message}`, true);
+    setTranslatedStatus("digitizingStartFailed", { error: error.message }, true);
   }
 }
 
@@ -1143,7 +1465,7 @@ function handleSketchEvent(event) {
     activeDraft = null;
     cancelDrawingButton.hidden = true;
     createFeatureButton.disabled = false;
-    setStatus("Digitointi peruutettu.");
+    setTranslatedStatus("digitizingCanceled");
     return;
   }
 
@@ -1161,14 +1483,14 @@ function handleSketchEvent(event) {
   } catch (error) {
     graphicsLayer.remove(graphic);
     createFeatureButton.disabled = false;
-    setStatus(`Kohteen geometriaa ei voitu tarkistaa. ${error.message}`, true);
+    setTranslatedStatus("geometryCheckFailed", { error: error.message }, true);
     return;
   }
 
   if (!validGeometry) {
     graphicsLayer.remove(graphic);
     createFeatureButton.disabled = false;
-    setStatus("Kohde ei kelpaa. Tarkista geometria ja piirrä kohde uudelleen.", true);
+    setTranslatedStatus("invalidFeature", {}, true);
     return;
   }
 
@@ -1236,7 +1558,7 @@ function cancelFeatureDraft() {
     activeDraft = null;
   }
   createFeatureButton.disabled = false;
-  setStatus("Kohteen luonti peruutettu.");
+  setTranslatedStatus("featureCreationCanceled");
 }
 
 createFeatureButton.addEventListener("click", () => {
@@ -1293,10 +1615,10 @@ respondentForm.addEventListener("submit", (event) => {
     }
     respondentDialog.close();
     if (isEditing) {
-      setStatus("Vastaajatiedot päivitetty.");
+      setTranslatedStatus("respondentUpdated");
     } else {
       activateFeatureStep();
-      setStatus("Vastaajatiedot tallennettu. Aloita digitointi valitsemalla Luo aluekohde. Tarvittaessa avaa Digitointiohjeet.");
+      setTranslatedStatus("respondentSaved");
     }
   } catch (error) {
     setStatus(error.message, true);
@@ -1311,7 +1633,7 @@ document.querySelectorAll("[data-close-dialog]").forEach((button) => {
 });
 
 respondentDialog.addEventListener("cancel", () => {
-  setStatus("Vastaajan tietojen syöttö peruutettiin.");
+  setTranslatedStatus("respondentInputCanceled");
 });
 
 featureForm.addEventListener("input", updateFeatureSubmitState);
@@ -1353,7 +1675,9 @@ featureForm.addEventListener("submit", async (event) => {
     activeDraft = null;
     featureDialog.close();
     createFeatureButton.disabled = false;
-    setStatus(`Kohde tallennettu (${formatFeatureCount(appState.features.length)}).`);
+    setTranslatedStatus("featureSaved", {
+      count: formatFeatureCount(appState.features.length)
+    });
   } catch (error) {
     setStatus(error.message, true);
     updateFeatureSubmitState();
@@ -1393,6 +1717,25 @@ digitizingHelpButton.addEventListener("click", () => {
   digitizingHelpDialog.showModal();
 });
 
+digitizingSettingsButton.addEventListener("click", () => {
+  snappingEnabledCheckbox.checked = snappingSettings.enabled;
+  renderSnappingSourceOptions();
+  digitizingSettingsDialog.showModal();
+});
+
+snappingEnabledCheckbox.addEventListener("change", () => {
+  snappingSettings.enabled = snappingEnabledCheckbox.checked;
+  if (snappingSettings.enabled) {
+    snappingSettings.responseLayerEnabled = true;
+  } else {
+    snappingSettings.responseLayerEnabled = false;
+    backgroundLayerStates.forEach((layerState) => {
+      layerState.snappingEnabled = false;
+    });
+  }
+  renderSnappingSourceOptions();
+});
+
 geometryEditHelpButton.addEventListener("click", () => {
   geometryEditHelpDialog.showModal();
 });
@@ -1408,7 +1751,7 @@ saveGeometryEditButton.addEventListener("click", () => {
   try {
     sketchViewModel.complete();
   } catch (error) {
-    setStatus(`Geometrian muutos ei voitu tallentaa. ${error.message}`, true);
+    setTranslatedStatus("geometryChangeSaveFailed", { error: error.message }, true);
   }
 });
 
@@ -1416,12 +1759,16 @@ cancelGeometryEditButton.addEventListener("click", () => {
   if (activeGeometryEdit) {
     sketchViewModel.cancel();
     finishGeometryEditing(false);
-    setStatus("Geometrian muokkaus peruutettiin.");
+    setTranslatedStatus("geometryEditCanceled");
   }
 });
 
 document.querySelector("#close-digitizing-help-button").addEventListener("click", () => {
   digitizingHelpDialog.close();
+});
+
+document.querySelector("#close-digitizing-settings-button").addEventListener("click", () => {
+  digitizingSettingsDialog.close();
 });
 
 document.querySelector("#close-geometry-edit-help-button").addEventListener("click", () => {
@@ -1432,7 +1779,15 @@ document.querySelector("#close-questionnaire-button").addEventListener("click", 
   thankYouDialog.close();
 });
 
+languageSwitcher.addEventListener("click", (event) => {
+  const button = event.target.closest("[data-language]");
+  if (!button) {
+    return;
+  }
+  setLanguage(button.dataset.language);
+});
+
 startApp().catch((error) => {
   console.error("Sovelluksen käynnistys epäonnistui:", error);
-  setStatus(`Sovelluksen käynnistys epäonnistui. ${error.message}`, true);
+  setTranslatedStatus("startupFailed", { error: error.message }, true);
 });

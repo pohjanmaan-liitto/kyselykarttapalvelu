@@ -27,22 +27,76 @@ Kysely avataan tunnisteella, esimerkiksi
 `https://pohjanmaan-liitto.github.io/kyselykarttapalvelu/?id=<tunniste>`.
 Jokaisella kyselyllä on oma suora osoite; navigointivalikkoa ei tarvita.
 Sivusto tukee usean kyselyn julkaisemista samanaikaisesti.
+Demo-kyselyn käyttöliittymän kielen voi vaihtaa oikean yläkulman Suomi- ja
+Svenska-painikkeilla. Kielivalinta kääntää kyselyn tekstit, mutta ei muuta
+tallennettavia kenttäarvoja.
 
 ## Paikallinen käynnistys
 
 Sovellus ei tarvitse paketinhallintaa tai build-vaihetta. Tarvitset Python 3:n
-paikallista HTTP-palvelinta varten:
+paikallista HTTP-palvelinta varten. Käynnistä palvelin projektin juuresta,
+jossa `index.html` sijaitsee. Käynnistä vain yksi palvelin kerrallaan.
+Käytä komentokehotteessa (CMD) komentoa:
 
-```powershell
-py -m http.server 8000
+```cmd
+python -m http.server 8000
 ```
 
-Avaa sitten `http://localhost:8000/?id=demo-kysely`. Käynnistä palvelin
-projektin juuresta, jossa `index.html` sijaitsee. Paikallinen kyselyasetus ja
-muut testausohjeet ovat [kyselyohjeissa](docs/questionnaire_instructions.md).
+Avaa sitten `http://localhost:8000/?id=demo-kysely`. Jätä palvelinterminaali
+auki testauksen ajaksi: se näyttää selaimen pyynnöt `GET`-riveinä. Paikallinen
+kyselyasetus ja muut testausohjeet ovat
+[kyselyohjeissa](docs/questionnaire_instructions.md).
 Paikallisen asetuksen pitää sisältää kyselytunniste ja oikea ArcGIS-tason URL.
 ArcGIS Maps SDK ja kartan taustakartta ladataan Esrin palveluista, joten
 selaimella täytyy olla internet-yhteys.
+
+### Palvelimen sulkeminen
+
+Kun lopetat testauksen tai haluat käynnistää palvelimen uudelleen, siirry
+palvelimen käynnistäneeseen terminaaliin ja paina `Ctrl+C`. Odota, että
+komentokehote palautuu. Palvelin on silloin pysäytetty. Älä käynnistä samaa
+porttia käyttävää toista palvelinta ennen kuin edellinen on pysäytetty.
+
+### Paikallisen palvelimen vianmääritys
+
+Jos sivu ei avaudu eikä palvelinterminaaliin tule `GET`-riviä, selain ei ole
+saanut yhteyttä kyseiseen palvelimeen. Tarkista ensin, että osoitteessa on
+kyselytunniste ja että käytät samaa porttia kuin palvelimen käynnistyskomennossa.
+Pysäytä mahdollinen vanha palvelin sen omassa terminaalissa `Ctrl+C`:llä.
+Käynnistä sitten vain yksi palvelin sitomalla se IPv4-loopback-osoitteeseen.
+
+```cmd
+python -m http.server 8000 --bind 127.0.0.1
+```
+
+Avaa silloin `http://127.0.0.1:8000/?id=demo-kysely`.
+
+Jos palvelimen käynnistys ilmoittaa, että osoite tai portti on jo käytössä,
+portissa saattaa olla vielä toinen palvelin. Älä käynnistä useita palvelimia
+peräkkäin eri terminaaleihin. Jos et löydä alkuperäistä palvelinterminaalia,
+etsi porttia 8000 kuuntelevan prosessin tunniste CMD:ssä:
+
+```cmd
+netstat -ano -p tcp | findstr LISTENING | findstr :8000
+```
+
+Rivin viimeinen numero on PID-tunniste. Tarkista Tehtävienhallinnan
+**Tiedot**-välilehdeltä, että kyseinen PID on tämän kyselyn `python.exe`-palvelin
+(`python -m http.server 8000`). Lopeta vain tämä prosessi Tehtävienhallinnasta
+tai CMD-komennolla (korvaa `<PID>` rivillä näkyvällä numerolla):
+
+```cmd
+taskkill /PID <PID> /F
+```
+
+Älä pysäytä muita Python-prosesseja. Jos portti 8000 on toisen sovelluksen
+käytössä, voit käynnistää kyselypalvelimen esimerkiksi porttiin 8001:
+
+```cmd
+python -m http.server 8001 --bind 127.0.0.1
+```
+
+Käytä silloin osoitetta `http://127.0.0.1:8001/?id=demo-kysely`.
 
 ## GitHub Pages ja kyselyiden hallinta
 
@@ -105,6 +159,6 @@ ohjeet ovat [kyselyohjeissa](docs/questionnaire_instructions.md).
 
 Rekisterin koostamistestit voi suorittaa Python 3:lla:
 
-```powershell
+```cmd
 python -m unittest discover -s tests -v
 ```

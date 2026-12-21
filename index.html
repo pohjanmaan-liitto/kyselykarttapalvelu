@@ -6,26 +6,36 @@
     <meta
       name="description"
       content="Paikkatietokyselyn selainpohjainen proof of concept."
+      data-i18n-content="pageDescription"
     />
     <title>Paikkatietokysely</title>
     <link
       rel="stylesheet"
       href="https://js.arcgis.com/5.1/@arcgis/core/assets/esri/themes/light/main.css"
     />
-    <link rel="stylesheet" href="./src/styles.css?v=13" />
+    <link rel="stylesheet" href="./src/styles.css?v=16" />
     <script type="module" src="https://js.arcgis.com/5.1/"></script>
-    <script type="module" src="./src/app.js?v=16"></script>
+    <script type="module" src="./src/app.js?v=22"></script>
   </head>
   <body>
     <main class="app">
       <header class="app-header">
         <div class="app-brand">
-          <p class="eyebrow">Proof of concept</p>
+          <p class="eyebrow" data-i18n="proofOfConcept">Proof of concept</p>
           <h1 id="app-title">Paikkatietokysely</h1>
           <p id="questionnaire-intro" class="questionnaire-intro"></p>
           <div class="feature-actions">
             <button id="digitizing-help-button" class="secondary-button help-button" type="button" hidden>
               Digitointiohjeet
+            </button>
+            <button
+              id="digitizing-settings-button"
+              class="secondary-button"
+              type="button"
+              data-i18n="digitizingSettingsButton"
+              hidden
+            >
+              Digitointiasetukset
             </button>
             <button id="geometry-edit-help-button" class="secondary-button help-button" type="button" hidden>
               Geometrian muokkausohjeet
@@ -35,10 +45,27 @@
             </button>
           </div>
         </div>
-        <p id="app-status" class="app-status" role="status" aria-live="polite">
-          Karttaa ladataan...
-        </p>
-        <ol class="workflow" aria-label="Kyselyn vaiheet">
+        <div class="app-notice">
+          <div
+            id="language-switcher"
+            class="language-switcher"
+            role="group"
+            aria-label="Kyselyn kieli"
+            data-i18n-aria-label="languageGroup"
+            hidden
+          >
+            <button class="language-button" type="button" data-language="fi" aria-pressed="true">
+              Suomi
+            </button>
+            <button class="language-button" type="button" data-language="sv" aria-pressed="false">
+              Svenska
+            </button>
+          </div>
+          <p id="app-status" class="app-status" role="status" aria-live="polite">
+            Karttaa ladataan...
+          </p>
+        </div>
+        <ol class="workflow" aria-label="Kyselyn vaiheet" data-i18n-aria-label="workflowLabel">
           <li id="respondent-step" class="workflow-step-item workflow-step-item--active">
             <button id="respondent-step-button" class="workflow-step workflow-step--button" type="button" disabled>
               <span class="workflow-step-number">1</span>
@@ -69,9 +96,9 @@
         </ol>
       </header>
       <div class="map-container">
-        <div id="viewDiv" class="map-view" aria-label="Kartta"></div>
-        <aside class="map-layer-panel" aria-label="Karttatasot">
-          <h2>Karttatasot</h2>
+        <div id="viewDiv" class="map-view" aria-label="Kartta" data-i18n-aria-label="mapLabel"></div>
+        <aside class="map-layer-panel" aria-label="Karttatasot" data-i18n-aria-label="mapLayersLabel">
+          <h2 data-i18n="mapLayersTitle">Karttatasot</h2>
           <div id="map-layer-options"></div>
         </aside>
         <button
@@ -80,14 +107,14 @@
           type="button"
           hidden
         >
-          Peruuta
+          <span data-i18n="cancelDrawing">Peruuta</span>
         </button>
         <div id="geometry-edit-actions" class="map-edit-actions" hidden>
           <button id="save-geometry-edit-button" class="primary-button" type="button">
-            Tallenna geometria
+            <span data-i18n="saveGeometry">Tallenna geometria</span>
           </button>
           <button id="cancel-geometry-edit-button" class="secondary-button" type="button">
-            Peruuta
+            <span data-i18n="cancelGeometry">Peruuta</span>
           </button>
         </div>
       </div>
@@ -151,6 +178,31 @@
       </div>
     </dialog>
 
+    <dialog id="digitizing-settings-dialog" class="form-dialog" aria-labelledby="digitizing-settings-title">
+      <div>
+        <h2 id="digitizing-settings-title" data-i18n="digitizingSettingsTitle">Digitointiasetukset</h2>
+        <p class="form-intro" data-i18n="digitizingSettingsDescription">
+          Ota tarttuminen käyttöön ja valitse kohdekarttatasot.
+        </p>
+        <label class="snapping-toggle">
+          <input id="snapping-enabled" type="checkbox" />
+          <span id="snapping-enabled-label" data-i18n="enableSnappingLabel">Ota tarttuminen käyttöön</span>
+        </label>
+        <fieldset class="snapping-source-list">
+          <legend data-i18n="snappingSourcesLabel">Tarttumisen kohdekarttatasot</legend>
+          <div id="snapping-source-options"></div>
+        </fieldset>
+        <p class="field-help snapping-note" data-i18n="snappingBehaviorNote">
+          Tarttuminen kohdistuu valituilla tasoilla sekä verteksiin että reunaan. Tarkkuus on 5 px.
+        </p>
+        <div class="dialog-actions">
+          <button id="close-digitizing-settings-button" class="primary-button" type="button" data-i18n="close">
+            Sulje
+          </button>
+        </div>
+      </div>
+    </dialog>
+
     <dialog id="geometry-edit-help-dialog" class="form-dialog" aria-labelledby="geometry-edit-help-title">
       <div>
         <h2 id="geometry-edit-help-title">Geometrian muokkausohjeet</h2>
@@ -163,9 +215,9 @@
 
     <dialog id="thank-you-dialog" class="form-dialog" aria-labelledby="thank-you-title">
       <div>
-        <h2 id="thank-you-title">Kiitos vastauksestasi</h2>
+        <h2 id="thank-you-title" data-i18n="thankYou">Kiitos vastauksestasi</h2>
         <div class="dialog-actions">
-          <button id="close-questionnaire-button" class="primary-button" type="button">
+          <button id="close-questionnaire-button" class="primary-button" type="button" data-i18n="closeQuestionnaire">
             Sulje kysely
           </button>
         </div>
