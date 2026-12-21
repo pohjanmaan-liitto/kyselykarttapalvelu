@@ -32,9 +32,16 @@ jobs:
       - name: Configure Pages
         uses: actions/configure-pages@v5
 
+      - name: Create registry installation token
+        id: registry-token
+        uses: actions/create-github-app-token@v3
+        with:
+          app-id: '6326740'
+          private-key: ${{ secrets.QUESTIONNAIRE_APP_PRIVATE_KEY }}
+
       - name: Deactivate questionnaire in registry
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_TOKEN: ${{ steps.registry-token.outputs.token }}
           GITHUB_REPOSITORY: ${{ github.repository }}
           GITHUB_API_URL: ${{ github.api_url }}
           QUESTIONNAIRE_ID: ${{ inputs.questionnaire_id }}
