@@ -127,20 +127,29 @@ Ota käyttöönotossa käyttöön seuraavat repository-asetukset:
    arvoa. ArcGIS-tason URL ei ole salaisuus: selain käyttää sitä ja se päätyy
    julkaistuun asetustiedostoon. Älä lisää muuttujaan tai kyselypohjaan
    tunnuksia tai tokeneita.
-4. Varmista repositoryn tai organisaation käytännöistä, ettei
-   sulkemistyönkulun `GITHUB_TOKEN`-oikeutta `Actions: write` ole estetty.
-   Julkaisutyönkulku lukee muuttujan suoraan Actionsin `vars`-kontekstista.
+4. Varmista, että repositoryyn asennetulla GitHub Appilla on oikeus päivittää
+   Actions-repositorymuuttujia ja että sen yksityinen avain on tallennettu
+   salaisuutena `QUESTIONNAIRE_APP_PRIVATE_KEY`. Molemmat työnkulut luovat
+   avaimella väliaikaisen asennustokenin rekisterimuuttujan päivittämiseen.
 
 Molemmat työnkulut käynnistetään **Actions**-välilehdeltä `main`-haarassa.
 Niitä ei voi käyttää muilta haaroilta.
 
-- **Publish questionnaires** lukee rekisterin ja julkaisee kaikki kyselyt.
-  Aktiivisten kyselyiden suorat linkit näkyvät ajon yhteenvedossa.
-- **Deactivate questionnaire** sulkee tunnisteella valitun kyselyn, päivittää
-  rekisterimuuttujan ja julkaisee koko sivuston uudelleen. Muut kyselyt säilyvät
-  julkaistuina. Ajon yhteenveto muistuttaa poistamaan kyselyyn liitetyn ArcGIS
-  Online -karttatason muokkausoikeudet; aineiston säilytys tai arkistointi
-  tehdään ArcGIS Onlinessa erikseen.
+- **Publish questionnaires** kysyy puolipisteellä erotellun listan
+  julkaistavien kyselyiden tunnisteista, esimerkiksi `demo-kysely;kysely-2`.
+  Listan kyselyt asetetaan aktiivisiksi ja kaikki muut rekisterissä olevat
+  kyselyt passiivisiksi. Muuttuja päivitetään ennen koko sivuston julkaisua.
+  Aktiivisten kyselyiden suorat linkit näkyvät ajon yhteenvedossa. Yhteenveto
+  listaa myös ne aiemmin aktiiviset kyselyt, jotka asetettiin passiivisiksi,
+  ja muistuttaa poistamaan niiden ArcGIS Online -karttatasojen
+  muokkausoikeudet. Työnkulku ei poista oikeuksia automaattisesti.
+- **Deactivate questionnaire** kysyy puolipisteellä erotellun listan
+  suljettavista tunnisteista samalla tavalla, esimerkiksi
+  `demo-kysely;kysely-2`. Vain listatut kyselyt asetetaan passiivisiksi; muiden
+  tila säilyy ennallaan. Työnkulku päivittää muuttujan ja julkaisee koko
+  sivuston uudelleen. Ajon yhteenveto muistuttaa poistamaan jokaisen suljetun
+  kyselyn ArcGIS Online -karttatason muokkausoikeudet; aineiston säilytys tai
+  arkistointi tehdään ArcGIS Onlinessa erikseen.
 
 Uuden kyselyn JSON-pohja ja rakenne lisätään versionhallintaan, ja
 `QUESTIONNAIRE_REGISTRY_JSON` on pidettävä ajan tasalla. Julkaisu epäonnistuu,
