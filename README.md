@@ -127,9 +127,10 @@ Ota käyttöönotossa käyttöön seuraavat repository-asetukset:
    arvoa. ArcGIS-tason URL ei ole salaisuus: selain käyttää sitä ja se päätyy
    julkaistuun asetustiedostoon. Älä lisää muuttujaan tai kyselypohjaan
    tunnuksia tai tokeneita.
-4. Varmista repositoryn tai organisaation käytännöistä, ettei työnkulkujen
-   `GITHUB_TOKEN`-oikeutta `Actions: write` ole estetty. Molemmat työnkulut
-   päivittävät rekisterimuuttujaa GitHub API:n kautta.
+4. Varmista, että repositoryyn asennetulla GitHub Appilla on oikeus päivittää
+   Actions-repositorymuuttujia ja että sen yksityinen avain on tallennettu
+   salaisuutena `QUESTIONNAIRE_APP_PRIVATE_KEY`. Molemmat työnkulut luovat
+   avaimella väliaikaisen asennustokenin rekisterimuuttujan päivittämiseen.
 
 Molemmat työnkulut käynnistetään **Actions**-välilehdeltä `main`-haarassa.
 Niitä ei voi käyttää muilta haaroilta.
