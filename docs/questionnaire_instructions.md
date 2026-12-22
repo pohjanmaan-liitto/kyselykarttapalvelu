@@ -25,6 +25,14 @@ kyselypohja ja asettamalla siihen `"id": "demo-kysely"` sekä paikallinen
 ArcGIS-tason URL. `.local.json`-tiedostot ovat gitignoressa, eikä niitä tule
 lisätä versionhallintaan. Muilla osoitteilla paikallista asetusta ei haeta.
 
+Uutta paikallista kyselyä varten käytä omaa tunnistetta ja vastaavaa
+`.local.json`-tiedostoa. Esimerkiksi `ampumarata-kysely` avataan osoitteella
+`http://localhost:8000/?id=ampumarata-kysely`, ja sen asetuksia muokataan
+tiedostossa `questionnaires/ampumarata-kysely.local.json`. Aseta tiedoston
+`id` samaan arvoon kuin URL-parametri ja vaihda `featureLayerUrl` uuden kyselyn
+omaan ArcGIS Feature Layer -osoitteeseen ennen vastausten lähettämistä.
+Paikallisen kyselyn muutokset eivät vaikuta `demo-kysely`-asetuksiin.
+
 Julkaistavan kyselyn ArcGIS-tason URL ja aktiivisuustila asetetaan GitHubin
 `QUESTIONNAIRE_REGISTRY_JSON`-muuttujassa. Kyselypohjaan ei lisätä
 tallennustason URLia. Taustatasojen URLit määritellään kyselypohjan
@@ -43,14 +51,24 @@ kenttämäärityksistä.
 - `id` on kyselyn yksilöllinen tunniste. Sen pitää vastata tiedoston nimeä ilman
   `.json`-päätettä ja muuttujassa olevaa avainta.
 - `appTitle` ja `questionnaire.introduction` määrittävät otsikon ja esittelytekstin.
-- `questionnaire.steps` määrittää kolmen työvaiheen nimet.
+- `questionnaire.steps` määrittää työvaiheiden nimet. `questionnaire.networkOverview`
+  on valinnainen vastaustason lomake, joka avautuu digitoinnin jälkeen ennen
+  lähetystä; sen käyttöönotto lisää erillisen vaiheen.
 - `questionnaire.respondent.fields` määrittää vastaajan kentät.
 - `questionnaire.geometryType` valitsee `point`-, `polyline`- tai `polygon`-geometrian.
 - `questionnaire.features.fields` määrittää digitoitavan kohteen ominaisuuskentät.
 - Kentän `name` on myös ArcGIS Feature Layerin kentän nimi. Tuettuja kenttätyyppejä
-  ovat `text`, `textarea`, `number`, `date`, `email`, `tel` ja `select`.
+  ovat `text`, `textarea`, `number`, `date`, `email`, `tel`, `select` ja
+  `multiselect`.
   Valintakentälle määritellään `options`-lista, jossa `value` tallentuu ja
   `label` näytetään vastaajalle.
+- `questionnaire.networkOverview.fields` määrittää vastaustason kentät. Niiden
+  arvot tallennetaan jokaiselle vastauksen kohteelle samalla tavalla kuin
+  vastaajan tiedot. Vastaustason lomake on täytetty, kun jokin
+  `satisfiesCompletion`-kenttä on valittu tai vähintään yksi teksti-/tekstialue-
+  kenttä sisältää tekstiä.
+- `inlineWith` sijoittaa ehdollisen kentän monivalinnan tietyn vaihtoehdon
+  viereen. `visibleWhen` määrittää, milloin kenttä näytetään.
 - `required` ohjaa pakollisuutta. `validation` voi sisältää esimerkiksi
   `minLength`, `maxLength`, `min`, `max`, `step` tai `pattern`-rajoitteita.
   `helpText` näyttää kentän alla ohjeen.
@@ -63,11 +81,11 @@ kenttämäärityksistä.
   rajauslaatikkoa (`type: "extent"`, järjestyksessä xmin, ymin, xmax, ymax).
   Rajauslaatikon oletuskoordinaattijärjestelmä on WKID 3857; sen voi määrittää
   `wkid`-arvolla.
-- `map.backgroundLayers` on lista itsenäisiä GeoJSON- tai ArcGIS Feature Layer
-  -taustatasoja. `type` on `geojson` (oletus) tai `feature`; `url` on
-  GeoJSON-tiedostopolku tai ArcGISin yksittäisen palvelutason REST-osoite.
-  Kullekin määritetään otsikko, geometriatyyppi, piirrostyyli,
-  oletusnäkyvyys sekä lähde- ja lisenssitiedot.
+- `map.backgroundLayers` on lista GeoJSON-, ArcGIS Feature Layer- ja
+  karttatiilitaustatasoja. `type` on `geojson` (oletus), `feature` tai `tile`.
+  `tile` käyttää ArcGISin välimuistitetun karttapalvelun URL-osoitetta eikä
+  sille määritetä geometriatyyppiä tai piirrostyyliä. Kullekin tasolle
+  määritetään otsikko, oletusnäkyvyys sekä lähde- ja lisenssitiedot.
 - `active` ja `featureLayerUrl` asetetaan julkaisuun
   `QUESTIONNAIRE_REGISTRY_JSON`-muuttujasta. `featureLayerUrl` osoittaa
   tallennuskohteeseen. Kun `active` on `false`, sovellus näyttää kyselyn
@@ -121,10 +139,10 @@ säilyttää.
 
 ## Tausta-aineistot
 
-Sovellus hakee tausta-aineistot organisaation ArcGIS-ympäristössä isännöidyistä
-aineistoista. Tausta-aineistojen näkyvyyttä voi hallita kartan
-**Karttatasot**-paneelissa. Aineistojen alkuperä ja lisensointitiedot ovat
-näkyvissä samaisessa paneelissa.
+Sovellus voi hakea tausta-aineistoja organisaation ArcGIS-ympäristössä
+isännöidyistä palveluista ja ArcGISin karttatiilipalveluista. Tausta-aineistojen
+näkyvyyttä voi hallita kartan **Karttatasot**-paneelissa. Aineistojen alkuperä,
+tekijänoikeus- ja lisensointitiedot näkyvät samassa paneelissa.
 
 ## Digitointiasetukset ja tarttuminen
 
@@ -139,7 +157,8 @@ näille erillisiä valintoja.
 Self-snappingin geometria-apulinjat eivät ole käytössä.
 
 **Tarttumisen kohdekarttatasot**-listassa näkyvät omat digitoitavat kohteet ja
-kaikki kyselyn tausta-aineistotasot. Piilotettu taustataso tulee automaattisesti
+tarttumiseen soveltuvat kyselyn tausta-aineistotasot. Karttatiilitasot eivät ole
+tarttumiskohteita. Piilotettu taustataso tulee automaattisesti
 näkyviin, kun valitset sen tarttumisen kohteeksi. Jos poistat tason
 tarttumiskohdevalinnan, taso jää näkyviin. Tasojen näkyvyyttä voi aina hallita
 kartan **Karttatasot**-paneelista. Kun tarttuminen poistetaan käytöstä, kaikki
@@ -175,6 +194,16 @@ viimeisimpiä käyttöliittymämuutoksia, päivitä sivu pakotetusti näppäimil
 
 Kyselyä voi täyttää selaimessa tai vastaanottajan selaimessa. Vastaukset
 tallentuvat linkitettyyn ArcGIS Hosted Feature Layeriin vasta lähetyksen jälkeen.
+
+Seuraavat vaiheet kuvaavat demo-kyselyä, jossa lähetys on vaihe 3. Ampumarata-
+kyselyssä vaihe 3 **Ampumarataverkoston yleistila** avautuu vastaajatietojen
+tallennuksen jälkeen ja siihen voi vastata ennen digitointia tai sen jälkeen.
+Vaihe sisältää kaksi vapaaehtoista tekstikysymystä ja rastitettavan vaihtoehdon
+tilanteeseen, jossa vastaajaorganisaatiolla ei ole tietoa tai näkemyksiä.
+Vaihe 4 avautuu vasta, kun vähintään yksi ampumarata on tallennettu ja vaiheen 3
+vastaus on tallennettu siten, että valittuna on joko rastitus tai vähintään
+toisessa tekstikentässä on tekstiä. Jos viimeinen kohde poistetaan, vaihe 4
+lukittuu uudelleen, mutta vaihe 3 pysyy avattavana.
 
 1. Käynnistä paikallinen palvelin yllä olevilla ohjeilla ja avaa sovellus.
 2. Varmista, että aluksi vaihe 1 on aktiivinen ja vaiheet 2 ja 3 ovat lukittuina.
@@ -230,21 +259,23 @@ tallentuvat linkitettyyn ArcGIS Hosted Feature Layeriin vasta lähetyksen jälke
 13. Valitse vaihe 1 eli **Vastaajan tiedot**. Tarkista tiedot, muokkaa niitä ja
     tallenna. Muutosten tulee päivittyä kaikkiin jo luotuihin kohteisiin.
     Peruuttaminen sulkee ikkunan tallentamatta lomakkeeseen tehtyjä muutoksia.
-14. Vaiheen 3 **Lähetä vastaus ArcGIS Onlineen** tekee oikean tallennuksen
-    julkiselle Hosted Feature Layer View -tasolle. Käytä painiketta vain, kun
-    haluat lisätä kyseisen vastauskerran kohteet palveluun. Onnistuneen
-    lähetyksen jälkeen avautuu **Kiitos vastauksestasi** -ikkuna, jossa
-    **Sulje kysely** sulkee ilmoituksen. Lähetyksen jälkeen kaikki kolme vaihetta
+14. Valitse lähetysvaiheen **Lähetä vastaus ArcGIS Onlineen** -painike
+    (demo-kyselyssä vaihe 3, ampumaratakyselyssä vaihe 4). Se tekee oikean
+    tallennuksen julkiselle Hosted Feature Layer View -tasolle. Käytä painiketta
+    vain, kun haluat lisätä kyseisen vastauskerran kohteet palveluun. Onnistuneen
+    lähetyksen jälkeen avautuu **Kiitos vastauksestasi** -ikkuna, jonka
+    **Sulje kysely** -painike sulkee. Lähetyksen jälkeen kaikki näkyvät vaiheet
     merkitään tehdyiksi passiivisina tilariveinä ja kyselyn toimintopainikkeet
-    piilotetaan. Vastaajan tietoja voi muokata vaiheessa 2, mutta lähetyksen
+    piilotetaan. Vastaajan tietoja voi muokata vaiheessa 1, mutta lähetyksen
     jälkeen vaiheet eivät ole enää painikkeita. Tilaviesti kertoo vahvistetusti
     lähetettyjen kohteiden määrän suhteessa yritettyjen määrään.
 
-Yläreunan vaiheistus näyttää kaikki kolme vaihetta. Vaiheet 2 ja 3 ovat
-lukittuina, kunnes edellinen vaihe on suoritettu. Vaihe 3,
-**Vastauksen lähetys**, avautuu ensimmäisen kohteen tallennuksen jälkeen.
-Onnistuneen lähetyksen jälkeen kaikki vaiheet näkyvät suoritettuina. Lähetys
-käyttää ArcGIS Maps SDK:n `FeatureLayer.applyEdits()`-menetelmää
+Yläreunan vaiheistus näyttää kyselyn asetusten mukaiset vaiheet. Vaiheet 2 ja
+myöhemmät ovat lukittuina, kunnes edellinen vaihe on suoritettu. Ilman
+`networkOverview`-lomaketta lähetysvaihe avautuu ensimmäisen kohteen
+tallennuksen jälkeen; sen kanssa verkoston yleistilan lomake avautuu vaiheeksi
+3 ja lähetys vaiheeksi 4. Onnistuneen lähetyksen jälkeen kaikki vaiheet näkyvät
+suoritettuina. Lähetys käyttää ArcGIS Maps SDK:n `FeatureLayer.applyEdits()`-menetelmää
 `addFeatures`-toiminnolla. Sovellus lataa palvelusta tason skeeman tarkistusta
 varten, mutta ei hae tai lue palveluun tallennettuja kohteita.
 

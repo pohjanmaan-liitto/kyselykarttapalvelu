@@ -13,9 +13,9 @@
       rel="stylesheet"
       href="https://js.arcgis.com/5.1/@arcgis/core/assets/esri/themes/light/main.css"
     />
-    <link rel="stylesheet" href="./src/styles.css?v=16" />
+    <link rel="stylesheet" href="./src/styles.css?v=20" />
     <script type="module" src="https://js.arcgis.com/5.1/"></script>
-    <script type="module" src="./src/app.js?v=22"></script>
+    <script type="module" src="./src/app.js?v=33"></script>
   </head>
   <body>
     <main class="app">
@@ -81,8 +81,19 @@
               </button>
             </span>
           </li>
+          <li id="network-status-step" class="workflow-step-item workflow-step-item--pending" aria-disabled="true" hidden>
+            <button
+              id="network-status-step-button"
+              class="workflow-step workflow-step--button"
+              type="button"
+              disabled
+            >
+              <span id="network-status-step-number" class="workflow-step-number">3</span>
+              <span id="network-status-step-label" class="workflow-step-label">Ampumarataverkoston yleistila</span>
+            </button>
+          </li>
           <li id="submission-step" class="workflow-step-item workflow-step-item--pending" aria-disabled="true">
-            <span class="workflow-step-number">3</span>
+            <span id="submission-step-number" class="workflow-step-number">3</span>
             <span class="workflow-step-content">
               <span id="submission-step-label" class="workflow-step-label">Vastauksen lähetys</span>
               <span class="workflow-step-actions">
@@ -143,6 +154,20 @@
           <button id="cancel-feature-button" class="secondary-button" type="button">Peruuta kohde</button>
           <button id="save-feature-button" class="primary-button" type="submit" disabled>
             Tallenna kohde
+          </button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="network-status-dialog" class="form-dialog" aria-labelledby="network-status-title">
+      <form id="network-status-form" novalidate>
+        <h2 id="network-status-title">Ampumarataverkoston yleistila</h2>
+        <p id="network-status-intro" class="form-intro"></p>
+        <div id="network-status-fields"></div>
+        <div class="dialog-actions">
+          <button id="cancel-network-status-button" class="secondary-button" type="button">Peruuta</button>
+          <button id="save-network-status-button" class="primary-button" type="submit" disabled>
+            Tallenna ampumarataverkoston yleistila
           </button>
         </div>
       </form>
