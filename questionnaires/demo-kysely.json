@@ -17,11 +17,10 @@
         "type": "feature",
         "popupEnabled": false,
         "url": "https://services-eu1.arcgis.com/z24C2b6GIPePq4fS/arcgis/rest/services/MML_Vaasa_kiinteistorajat_PUBLIC/FeatureServer/0",
-        "title": "Kiinteistörajat – Vaasa",
+        "portalItemId": "82df72244f1140668006777559356a9a",
+        "title": "Kiinteistörajat – Vaasan keskusta",
         "geometryType": "polyline",
         "visibleByDefault": false,
-        "color": [210, 105, 30, 190],
-        "width": 1,
         "source": "Maanmittauslaitos, Kiinteistörekisterikartta (vektori)",
         "license": "CC BY 4.0",
         "licenseUrl": "https://creativecommons.org/licenses/by/4.0/"

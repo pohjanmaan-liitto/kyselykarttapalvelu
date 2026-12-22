@@ -43,14 +43,39 @@ kenttämäärityksistä.
 - `id` on kyselyn yksilöllinen tunniste. Sen pitää vastata tiedoston nimeä ilman
   `.json`-päätettä ja muuttujassa olevaa avainta.
 - `appTitle` ja `questionnaire.introduction` määrittävät otsikon ja esittelytekstin.
-- `questionnaire.steps` määrittää kolmen työvaiheen nimet.
+- `questionnaire.steps` määrittää työvaiheiden nimet. Valinnainen
+  `questionnaire.networkOverview` lisää vaiheen 3 vastaustason lomakkeelle ja
+  siirtää lähetyksen vaiheeseen 4.
 - `questionnaire.respondent.fields` määrittää vastaajan kentät.
 - `questionnaire.geometryType` valitsee `point`-, `polyline`- tai `polygon`-geometrian.
 - `questionnaire.features.fields` määrittää digitoitavan kohteen ominaisuuskentät.
+- `questionnaire.networkOverview.fields` määrittää vastauksen yleiset tiedot.
+  Lomake avautuu vastaajatietojen tallentamisen jälkeen. Vastauksen voi täyttää
+  ennen kohteiden digitointia tai sen jälkeen. Tallennetut arvot kopioidaan
+  jokaisen kohteen ominaisuustietoihin samalla tavalla kuin vastaajan tiedot.
+  Lomake valmistuu, kun jokin `satisfiesCompletion: true` -kenttä on valittu
+  tai kaikki `text`-/`textarea`-kentät sisältävät tekstiä. Nämä kentätkin
+  pitää luoda tallennustason skeemaan.
+- Ampumaratakyselyssä yleistilan voi tallentaa joko rastittamalla
+`ei_tietoa_nakemyksia`-valintaruudun tai täyttämällä molemmat avoimet
+tekstikentät. Yksittäistä avointa kenttää ei hyväksytä vastaukseksi.
+- Ampumaratakyselyn yleistilan kentät tallennustasolla:
+
+  | Field name | Alias | AGOL-tyyppi | Null sallittu | Tallennettava arvo |
+  | --- | --- | --- | --- | --- |
+  | `ampumarataverkoston_ei_tietoa_nakemyksia` | Vastaajaorganisaatiolla ei ole tietoa tai näkemyksiä ampumarataverkoston kehittämissuunnitelmista tai -tarpeista. | Text (20) | Kyllä | `ei_tietoa_nakemyksia` tai tyhjä |
+  | `ampumarataverkoston_kehittamistarpeet` | Onko vastaajan organisaation tiedossa alueensa ampumarataverkoston kehittämis- tai muutostarpeita? | Text (2000) | Kyllä | Vapaateksti tai tyhjä |
+  | `ampumaratoihin_liittyvat_muut_tiedot` | Mahdolliset muut ampumaratoihin ja niiden alueidenkäytöllisiin kehittämisedellytyksiin liittyvät tiedot. | Text (2000) | Kyllä | Vapaateksti tai tyhjä |
+
+  Ensimmäisen kentän coded value -domainiin voi asettaa arvon
+  `ei_tietoa_nakemyksia` ja aliasarvon "Ei tietoa tai näkemyksiä". Tyhjille
+  vastauksille ja molemmille tekstikentille ei määritetä oletusarvoa.
 - Kentän `name` on myös ArcGIS Feature Layerin kentän nimi. Tuettuja kenttätyyppejä
-  ovat `text`, `textarea`, `number`, `date`, `email`, `tel` ja `select`.
-  Valintakentälle määritellään `options`-lista, jossa `value` tallentuu ja
-  `label` näytetään vastaajalle.
+  ovat `text`, `textarea`, `number`, `date`, `email`, `tel`, `select` ja
+  `multiselect` ja `checkbox`. Valintakentälle määritellään `options`-lista,
+  jossa `value` tallentuu ja `label` näytetään vastaajalle. Monivalinnan
+  valitut arvot tallentuvat pilkuilla eroteltuna tekstinä; `checkbox` tallentaa
+  valitun vaihtoehdon arvon tai tyhjän arvon.
 - `required` ohjaa pakollisuutta. `validation` voi sisältää esimerkiksi
   `minLength`, `maxLength`, `min`, `max`, `step` tai `pattern`-rajoitteita.
   `helpText` näyttää kentän alla ohjeen.
@@ -63,11 +88,22 @@ kenttämäärityksistä.
   rajauslaatikkoa (`type: "extent"`, järjestyksessä xmin, ymin, xmax, ymax).
   Rajauslaatikon oletuskoordinaattijärjestelmä on WKID 3857; sen voi määrittää
   `wkid`-arvolla.
-- `map.backgroundLayers` on lista itsenäisiä GeoJSON- tai ArcGIS Feature Layer
-  -taustatasoja. `type` on `geojson` (oletus) tai `feature`; `url` on
-  GeoJSON-tiedostopolku tai ArcGISin yksittäisen palvelutason REST-osoite.
-  Kullekin määritetään otsikko, geometriatyyppi, piirrostyyli,
-  oletusnäkyvyys sekä lähde- ja lisenssitiedot.
+- `map.backgroundLayers` on lista GeoJSON-, ArcGIS Feature Layer- tai
+  ArcGIS Tile Layer -taustatasoja. `type` on `geojson` (oletus), `feature` tai
+  `tile`; `url` on GeoJSON-tiedostopolku tai ArcGIS-palvelutason REST-osoite.
+  `title` määrittää Karttatasot-paneelissa näytettävän nimen. `source` määrittää
+  näytettävän lähdetiedon. Valinnainen `license` lisää lisenssitekstin ja
+  `licenseUrl` sen yhteyteen lisätietolinkin.
+  GeoJSON- ja Feature Layer -tasolle määritetään geometriatyypiksi `point`,
+  `polyline` tai `polygon`. AGOL Hosted Feature Layer -tasolle asetetaan
+  `portalItemId`-arvoksi AGOL-itemin tunniste, jolloin käytössä on itemin
+  Visualization-asetuksen visualisointi. Jos `portalItemId` puuttuu, käytetään
+  palvelun REST-rajapinnan oletusvisualisointia. Visualisoinnin voi aina ohittaa
+  kyselykohtaisesti lisäämällä `renderer`-määrityksen, jonka muoto on ArcGIS
+  Maps SDK:n renderer-JSON.
+  GeoJSON-taustatason piirrostyyli muodostetaan asetuksen väri- ja
+  kokomäärityksistä. Tile Layer käyttää palvelun omaa karttakuvaa. Kullekin
+  tasolle määritetään lisäksi oletusnäkyvyys.
 - `active` ja `featureLayerUrl` asetetaan julkaisuun
   `QUESTIONNAIRE_REGISTRY_JSON`-muuttujasta. `featureLayerUrl` osoittaa
   tallennuskohteeseen. Kun `active` on `false`, sovellus näyttää kyselyn
@@ -139,8 +175,8 @@ näille erillisiä valintoja.
 Self-snappingin geometria-apulinjat eivät ole käytössä.
 
 **Tarttumisen kohdekarttatasot**-listassa näkyvät omat digitoitavat kohteet ja
-kaikki kyselyn tausta-aineistotasot. Piilotettu taustataso tulee automaattisesti
-näkyviin, kun valitset sen tarttumisen kohteeksi. Jos poistat tason
+tarttumista tukevat kyselyn taustatasot. Piilotettu taustataso tulee
+automaattisesti näkyviin, kun valitset sen tarttumisen kohteeksi. Jos poistat tason
 tarttumiskohdevalinnan, taso jää näkyviin. Tasojen näkyvyyttä voi aina hallita
 kartan **Karttatasot**-paneelista. Kun tarttuminen poistetaan käytöstä, kaikki
 kohdetasojen valinnat tyhjentyvät.
@@ -177,12 +213,14 @@ Kyselyä voi täyttää selaimessa tai vastaanottajan selaimessa. Vastaukset
 tallentuvat linkitettyyn ArcGIS Hosted Feature Layeriin vasta lähetyksen jälkeen.
 
 1. Käynnistä paikallinen palvelin yllä olevilla ohjeilla ja avaa sovellus.
-2. Varmista, että aluksi vaihe 1 on aktiivinen ja vaiheet 2 ja 3 ovat lukittuina.
-   **Luo aluekohde**-painike ei näy ennen vastaajatietojen tallennusta.
+2. Demo-kyselyssä varmista, että vaihe 1 on aktiivinen ja vaiheet 2 ja 3 ovat
+   lukittuina. **Luo aluekohde**-painike ei näy ennen vastaajatietojen
+   tallennusta. Ampumaratakyselyssä vaihe 3 näkyy aluksi lukittuna ja avautuu
+   vasta vastaajatietojen tallentamisen jälkeen.
    Sovelluksen ohje- ja tilaviestit näkyvät otsakealueella vaihetietojen
    vieressä.
-3. Avaa **Vastaajan tiedot**, täytä nimi ja organisaatio. Siirtymispainike
-   aktivoituu vasta molempien tietojen täyttämisen jälkeen.
+3. Avaa **Vastaajan tiedot** ja täytä nimi, yhteystieto sekä organisaatio.
+   Siirtymispainike aktivoituu vasta kaikkien pakollisten tietojen täyttämisen jälkeen.
 4. Valitse **Tallenna vastaajan tiedot**. Vaihe 2 avautuu, mutta digitointi ei
    ala automaattisesti. Tilaviesti ohjaa aloittamaan valitsemalla **Luo
    aluekohde** ja mainitsee **Digitointiohjeet**- ja
@@ -193,8 +231,11 @@ tallentuvat linkitettyyn ArcGIS Hosted Feature Layeriin vasta lähetyksen jälke
    oletustoiminnolla.
 5. Täytä hankkeen nimi ja tila. Kuvaus on vapaaehtoinen. Tallenna kohde.
 6. Tarkista, että alue jää näkyviin kartalle, onnistumisilmoitus kertoo
-   kohteiden määrän ja vaihe 3 avautuu vasta ensimmäisen kohteen tallennuksen
-   jälkeen. **Luo aluekohde** mahdollistaa lisäpolygonien piirtämisen samoilla
+   kohteiden määrän. Demo-kyselyn lähetysvaihe avautuu ensimmäisen kohteen
+   tallennuksen jälkeen. Ampumaratakyselyssä vaiheen 3 yleistilatiedot voi
+   täyttää ennen digitointia tai sen jälkeen, ja lähetysvaihe avautuu vasta kun
+   yleistilatiedot on tallennettu ja vähintään yksi kohde on olemassa.
+   **Luo aluekohde** mahdollistaa lisäpolygonien piirtämisen samoilla
    vastaajan tiedoilla.
 7. Valitse **Tarkastele luotuja kohteita** otsikon alta. Taulukossa näkyvät
    luotujen kohteiden tunnisteet, hankkeen nimi, tila, kuvaus ja pinta-ala

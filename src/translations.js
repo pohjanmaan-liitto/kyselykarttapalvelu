@@ -35,6 +35,7 @@ export const localeText = {
     featuresReadyForSubmission: "{count} valmiina lähetykseen",
     ready: "Valmis",
     locked: "Lukittu: lisää vähintään yksi kohde",
+    networkOverviewRequired: "Lukittu: täytä ampumarataverkoston yleistila",
     featureNotFoundForDeletion: "Poistettavaa kohdetta ei löytynyt sovelluksen tiedoista.",
     featureDeleted: "Kohde poistettu. Vastauksessa on {count}.",
     featureNotFound: "Muokattavaa kohdetta ei löytynyt.",
@@ -68,8 +69,10 @@ export const localeText = {
     invalidFeature: "Kohde ei kelpaa. Tarkista geometria ja piirrä kohde uudelleen.",
     featureCreationCanceled: "Kohteen luonti peruutettu.",
     respondentUpdated: "Vastaajatiedot päivitetty.",
-    respondentSaved: "Vastaajatiedot tallennettu. Aloita digitointi valitsemalla Luo aluekohde. Digitointiohjeet ja tarttumisasetukset löytyvät painikkeista.",
+    respondentSaved: "Vastaajatiedot tallennettu. Aloita digitointi valitsemalla {featureAction}. Digitointiohjeet ja tarttumisasetukset löytyvät painikkeista.",
     respondentInputCanceled: "Vastaajan tietojen syöttö peruutettiin.",
+    networkOverviewSaved: "Ampumarataverkoston yleistila tallennettu.",
+    networkOverviewCanceled: "Ampumarataverkoston yleistilan täyttö peruutettiin.",
     featureSaved: "Kohde tallennettu ({count}).",
     geometryChangeSaveFailed: "Geometrian muutosta ei voitu tallentaa. {error}",
     startupFailed: "Sovelluksen käynnistys epäonnistui. {error}"
@@ -110,6 +113,7 @@ export const localeText = {
     featuresReadyForSubmission: "{count} klara att skickas",
     ready: "Klart",
     locked: "Låst: lägg till minst ett objekt",
+    networkOverviewRequired: "Låst: fyll i det allmänna läget för skjutbanenätverket",
     featureNotFoundForDeletion: "Det gick inte att hitta objektet som ska tas bort i programmets data.",
     featureDeleted: "Objektet har tagits bort. Svaret innehåller {count}.",
     featureNotFound: "Det gick inte att hitta objektet som ska redigeras.",
@@ -143,8 +147,10 @@ export const localeText = {
     invalidFeature: "Objektet är ogiltigt. Kontrollera geometrin och rita objektet på nytt.",
     featureCreationCanceled: "Skapandet av objektet avbröts.",
     respondentUpdated: "Respondentens uppgifter har uppdaterats.",
-    respondentSaved: "Respondentens uppgifter har sparats. Börja digitalisera genom att välja Skapa områdesobjekt. Anvisningar för digitalisering och snäppningsinställningar finns bland knapparna.",
+    respondentSaved: "Respondentens uppgifter har sparats. Börja digitalisera genom att välja {featureAction}. Anvisningar för digitalisering och snäppningsinställningar finns bland knapparna.",
     respondentInputCanceled: "Inmatningen av respondentens uppgifter avbröts.",
+    networkOverviewSaved: "Det allmänna läget för skjutbanenätverket har sparats.",
+    networkOverviewCanceled: "Inmatningen av det allmänna läget för skjutbanenätverket avbröts.",
     featureSaved: "Objektet har sparats ({count}).",
     geometryChangeSaveFailed: "Det gick inte att spara ändringen av geometrin. {error}",
     startupFailed: "Det gick inte att starta programmet. {error}"
@@ -235,6 +241,167 @@ export const questionnaireTranslations = {
             "När du har lagt till den sista brytpunkten trycker du på Enter. Kartan stänger polygonen genom att koppla ihop den sista och den första punkten.",
             "Du kan avbryta en pågående digitalisering med knappen Avbryt på kartan. Det ofärdiga området sparas inte.",
             "Om du ser ett felmeddelande är polygonens geometri ogiltig eller så har den inte tillräckligt många separata brytpunkter. Rita området på nytt."
+          ],
+          geometryEditingTitle: "Anvisningar för redigering av geometri",
+          geometryEditingButton: "Anvisningar för redigering av geometri",
+          geometryEditingItems: [
+            "Flytta en brytpunkt genom att dra i den och lägg till en ny genom att klicka på den streckade linjen.",
+            "Ta bort en brytpunkt genom att klicka på den med höger musknapp.",
+            "Spara ändringen med knappen på kartan eller förkasta den genom att välja Avbryt."
+          ]
+        }
+      }
+    },
+    "ampumarata-kysely": {
+      appTitle: "Enkät om skjutbanor",
+      map: {
+        backgroundLayers: [
+          {
+            title: "Fastighetsgränser – Vasa",
+            source: "Lantmäteriverket, fastighetsregisterkarta (vektor)"
+          },
+          {
+            title: "Skjutbanor – befintligt material"
+          },
+          {
+            title: "Flygbild – Esri World Imagery"
+          }
+        ]
+      },
+      questionnaire: {
+        introduction: "Enkäten samlar in information om skjutbanornas lägen.",
+        steps: {
+          respondent: "Respondentens uppgifter",
+          features: "Uppgifter om skjutbanorna",
+          networkStatus: "Det allmänna läget för skjutbanenätverket",
+          submission: "Skicka in svar"
+        },
+        respondent: {
+          title: "Respondentens uppgifter",
+          description: "Dessa uppgifter kopplas till alla objekt i det här svaret.",
+          editingDescription: "Du kan redigera respondentens uppgifter. Ändringarna sparas för alla objekt i det här svaret.",
+          fields: [
+            { label: "Respondentens namn" },
+            { label: "Respondentens kontaktuppgifter (telefonnummer / e-postadress)" },
+            { label: "Respondentens organisation" }
+          ]
+        },
+        featureActionLabel: "Lägg till skjutbana",
+        features: {
+          title: "Uppgifter om skjutbanan",
+          description: "Fyll i uppgifterna om skjutbanan du har ritat.",
+          tableTitle: "Skapade skjutbanor",
+          idColumnLabel: "Objektets identifierare",
+          actionsColumnLabel: "Åtgärder",
+          emptyMessage: "Svaret innehåller inga skjutbanor.",
+          fields: [
+            { label: "Skjutbanans namn", sectionTitle: "Grunduppgifter om skjutbanan" },
+            { label: "Skjutbanans adress" },
+            {
+              label: "Skjutbanans markägande",
+              helpText: "Du kan välja flera alternativ.",
+              options: [
+                { label: "Staten" },
+                { label: "Kommunen" },
+                { label: "Förening" },
+                { label: "Privat markägare" },
+                { label: "Annat" }
+              ]
+            },
+            { label: "Annat – vad?" },
+            {
+              label: "Skjutbanans planläggningssituation",
+              helpText: "Du kan välja flera alternativ.",
+              options: [
+                { label: "Generalplan" },
+                { label: "Detaljplan" },
+                { label: "Ingen plan" }
+              ]
+            },
+            {
+              label: "Är skjutbanan anvisad i generalplan och/eller detaljplan?",
+              placeholder: "Välj",
+              options: [{ label: "Ja" }, { label: "Nej" }]
+            },
+            {
+              label: "Skjutbanans miljötillstånd",
+              placeholder: "Välj",
+              options: [
+                { label: "Ja" },
+                { label: "Nej" },
+                { label: "Okänt" }
+              ]
+            },
+            {
+              label: "Skjutbanans nuvarande status",
+              sectionTitle: "Lägesbild för markanvändningen",
+              placeholder: "Välj",
+              options: [
+                { label: "Befintlig" },
+                { label: "På väg att upphöra" },
+                { label: "Planerad (ny skjutbana)" },
+                { label: "Okänt" }
+              ]
+            },
+            {
+              label: "Finns det planerade förändringar i markanvändningen på eller nära skjutbanan som kan påverka verksamheten på kort eller lång sikt?"
+            },
+            {
+              label: "Finns det kända eller möjliga konflikter mellan skjutbaneverksamheten och annan markanvändning (till exempel bosättning, fritidsbebyggelse, rekreation, buller eller miljövärden)?"
+            }
+          ]
+        },
+        networkOverview: {
+          title: "Det allmänna läget för skjutbanenätverket",
+          description: "Välj att respondentens organisation saknar information eller synpunkter, eller besvara båda de öppna frågorna.",
+          fields: [
+            {
+              label: "Respondentens organisation saknar information eller synpunkter på skjutbanenätverkets utvecklingsplaner eller utvecklingsbehov.",
+              options: [{ label: "Ingen information eller inga synpunkter" }]
+            },
+            {
+              label: "Känner respondentens organisation till utvecklings- eller förändringsbehov i skjutbanenätverket inom sitt område?"
+            },
+            {
+              label: "Eventuell annan information om skjutbanor och planeringsförutsättningar för deras områden."
+            }
+          ]
+        },
+        geometryMeasurements: {
+          polygon: { label: "Areal (km²)" }
+        },
+        optionalLabel: "valfri",
+        requiredFieldMessage: "är obligatoriskt.",
+        selectPlaceholder: "Välj",
+        submitLabel: "Skicka svaret till ArcGIS Online",
+        buttons: {
+          cancel: "Avbryt",
+          saveRespondent: "Spara respondentens uppgifter",
+          saveRespondentEdit: "Spara uppgifterna",
+          saveNetworkStatus: "Spara det allmänna läget för skjutbanenätverket",
+          saveNetworkStatusEdit: "Spara uppgifterna",
+          cancelFeature: "Avbryt objektet",
+          saveFeature: "Spara skjutbanan",
+          close: "Stäng",
+          viewFeatures: "Visa skapade skjutbanor",
+          editGeometry: "Redigera geometrin",
+          deleteFeature: "Ta bort objektet",
+          editField: "Redigera fältet",
+          saveField: "Spara fältändringen",
+          cancelField: "Avbryt fältredigeringen"
+        },
+        help: {
+          digitizingTitle: "Anvisningar för digitalisering",
+          digitizingButton: "Digitaliseringsanvisningar",
+          digitizingItems: [
+            "Börja digitalisera genom att välja Lägg till skjutbana.",
+            "Öppna Digitaliseringsinställningar och aktivera snäppning. Snäppningen sker mot valda lagers brytpunkter och kanter med en tolerans på 5 px.",
+            "Listan över mållager visar de egna objekten och de bakgrundslager som stöder snäppning. Egna objekt väljs automatiskt när snäppning aktiveras. Dolda bakgrundslager visas när de väljs som snäppmål.",
+            "Panorera kartan genom att dra med musen. Zooma med knapparna + och − eller mushjulet.",
+            "Klicka ut områdets brytpunkter med vänster musknapp. Rita minst tre separata punkter.",
+            "Tryck på Enter efter den sista brytpunkten. Kartan stänger polygonen genom att koppla ihop den sista och den första punkten.",
+            "Avbryt en pågående digitalisering med knappen Avbryt. Ett ofärdigt område sparas inte.",
+            "Om geometrin är ogiltig eller har för få separata brytpunkter, rita området på nytt."
           ],
           geometryEditingTitle: "Anvisningar för redigering av geometri",
           geometryEditingButton: "Anvisningar för redigering av geometri",
